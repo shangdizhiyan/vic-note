@@ -1,6 +1,7 @@
 package com.vic.note.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -17,9 +18,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,17 +41,27 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,8 +88,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,22 +115,36 @@ import com.vic.note.ui.theme.LocalDragonPalette
 @Composable
 fun NoteEditorScreen(
     note: CapsuleNote,
+    outgoingLinks: List<String>,
+    backlinks: List<CapsuleNote>,
     busyMessage: String?,
     onBack: () -> Unit,
     onTitleChange: (String) -> Unit,
     onStarCountChange: (Int) -> Unit,
     onTogglePin: () -> Unit,
+    onExportMarkdown: () -> Unit,
     onDeleteNote: () -> Unit,
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
     onAddTextBlock: () -> Unit,
+    onAddChecklistBlock: () -> Unit,
+    onAddToggleBlock: () -> Unit,
+    onAddCalloutBlock: () -> Unit,
+    onAddCodeBlock: () -> Unit,
     onUpdateBlockText: (String, String) -> Unit,
+    onUpdateBlockDisplayName: (String, String) -> Unit,
+    onAddChecklistItem: (String) -> Unit,
+    onToggleChecklistItem: (String, String) -> Unit,
+    onUpdateChecklistItemText: (String, String, String) -> Unit,
+    onDeleteChecklistItem: (String, String) -> Unit,
     onMoveBlock: (String, Int) -> Unit,
     onDeleteBlock: (String) -> Unit,
     onPickLocalUri: (Uri) -> Unit,
     onAddWebUrl: (String) -> Unit,
     onCacheBlock: (String) -> Unit,
     onOpenExternal: (NoteBlock) -> Unit,
+    onOpenOrCreateWikiLink: (String) -> Unit,
+    onOpenBacklinkNote: (String) -> Unit,
     onLoadTextPreview: suspend (String) -> String
 ) {
     val palette = LocalDragonPalette.current
@@ -130,7 +163,6 @@ fun NoteEditorScreen(
 
     Scaffold(
         containerColor = palette.paperBackground,
-        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -160,6 +192,13 @@ fun NoteEditorScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onExportMarkdown) {
+                        Icon(
+                            imageVector = Icons.Default.IosShare,
+                            contentDescription = "导出 Markdown",
+                            tint = palette.radarGreen
+                        )
+                    }
                     IconButton(onClick = onTogglePin) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
@@ -179,7 +218,11 @@ fun NoteEditorScreen(
                 border = BorderStroke(1.5.dp, palette.inkBorder),
                 shadowElevation = 8.dp
             ) {
-                Column {
+                Column(
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.navigationBars.union(WindowInsets.ime)
+                    )
+                ) {
                     if (busyMessage != null) {
                         LinearProgressIndicator(
                             color = palette.gokuOrange,
@@ -201,42 +244,26 @@ fun NoteEditorScreen(
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        InsertActionChip(
-                            icon = Icons.Default.TextFields,
-                            label = "文字",
-                            accent = palette.kameBlue,
-                            onClick = onAddTextBlock
-                        )
-                        InsertActionChip(
-                            icon = Icons.Default.Image,
-                            label = "图片",
-                            accent = palette.gokuOrange,
-                            onClick = { openDocumentLauncher.launch(arrayOf("image/*")) }
-                        )
-                        InsertActionChip(
-                            icon = Icons.Default.AudioFile,
-                            label = "音频",
-                            accent = palette.radarGreen,
-                            onClick = { openDocumentLauncher.launch(arrayOf("audio/*")) }
-                        )
-                        InsertActionChip(
-                            icon = Icons.Default.VideoFile,
-                            label = "视频",
-                            accent = palette.starRed,
-                            onClick = { openDocumentLauncher.launch(arrayOf("video/*")) }
-                        )
-                        InsertActionChip(
-                            icon = Icons.AutoMirrored.Filled.InsertDriveFile,
-                            label = "任意文件",
-                            accent = palette.dragonGold,
-                            onClick = { openDocumentLauncher.launch(arrayOf("*/*")) }
-                        )
-                        InsertActionChip(
-                            icon = Icons.Default.Link,
-                            label = "网络文件/链接",
-                            accent = palette.capsuleCyan,
-                            onClick = { showWebDialog = true }
-                        )
+                        InsertActionChip(Icons.Default.TextFields, "文字", palette.kameBlue, onAddTextBlock)
+                        InsertActionChip(Icons.Default.CheckBox, "待办清单", palette.radarGreen, onAddChecklistBlock)
+                        InsertActionChip(Icons.Default.ExpandMore, "折叠块", palette.dragonGold, onAddToggleBlock)
+                        InsertActionChip(Icons.Default.Bolt, "高亮提示", palette.gokuOrange, onAddCalloutBlock)
+                        InsertActionChip(Icons.Default.Code, "代码块", palette.kameBlue, onAddCodeBlock)
+                        InsertActionChip(Icons.Default.Image, "图片", palette.gokuOrange) {
+                            openDocumentLauncher.launch(arrayOf("image/*"))
+                        }
+                        InsertActionChip(Icons.Default.AudioFile, "音频", palette.radarGreen) {
+                            openDocumentLauncher.launch(arrayOf("audio/*"))
+                        }
+                        InsertActionChip(Icons.Default.VideoFile, "视频", palette.starRed) {
+                            openDocumentLauncher.launch(arrayOf("video/*"))
+                        }
+                        InsertActionChip(Icons.AutoMirrored.Filled.InsertDriveFile, "任意文件", palette.dragonGold) {
+                            openDocumentLauncher.launch(arrayOf("*/*"))
+                        }
+                        InsertActionChip(Icons.Default.Link, "网络文件/链接", palette.capsuleCyan) {
+                            showWebDialog = true
+                        }
                     }
                 }
             }
@@ -249,7 +276,7 @@ fun NoteEditorScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Title & Tags Header Card
+            // 1. Title & Tags Header Card
             item(key = "header") {
                 MangaCard(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
@@ -312,16 +339,56 @@ fun NoteEditorScreen(
                             }
                         }
                     }
+
+                    // Obsidian-style Outgoing [[WikiLinks]] quick jumper
+                    if (outgoingLinks.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = palette.inkBorder.copy(alpha = 0.12f))
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Hub,
+                                contentDescription = null,
+                                tint = palette.capsuleCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "双链跳转（点击打开或自动新建）：",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.mutedText
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            outgoingLinks.forEach { linkTitle ->
+                                CapsulePill(
+                                    label = "[[$linkTitle]]",
+                                    accentColor = palette.capsuleCyan,
+                                    onClick = { onOpenOrCreateWikiLink(linkTitle) }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Content Blocks
+            // 2. Content Blocks
             itemsIndexed(note.blocks, key = { _, block -> block.id }) { index, block ->
                 BlockCardItem(
                     block = block,
                     canMoveUp = index > 0,
                     canMoveDown = index < note.blocks.lastIndex,
                     onTextChange = { onUpdateBlockText(block.id, it) },
+                    onDisplayNameChange = { onUpdateBlockDisplayName(block.id, it) },
+                    onAddChecklistItem = { onAddChecklistItem(block.id) },
+                    onToggleChecklistItem = { itemId -> onToggleChecklistItem(block.id, itemId) },
+                    onUpdateChecklistItemText = { itemId, txt -> onUpdateChecklistItemText(block.id, itemId, txt) },
+                    onDeleteChecklistItem = { itemId -> onDeleteChecklistItem(block.id, itemId) },
                     onMoveUp = { onMoveBlock(block.id, -1) },
                     onMoveDown = { onMoveBlock(block.id, 1) },
                     onDelete = { onDeleteBlock(block.id) },
@@ -330,6 +397,57 @@ fun NoteEditorScreen(
                     onPreviewImage = { previewImageBlock = block },
                     onLoadTextPreview = onLoadTextPreview
                 )
+            }
+
+            // 3. Obsidian-style Backlinks Panel
+            if (backlinks.isNotEmpty()) {
+                item(key = "backlinks") {
+                    MangaCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Hub,
+                                contentDescription = null,
+                                tint = palette.radarGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "反向链接 · ${backlinks.size} 颗胶囊引用了本笔记",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp,
+                                color = palette.radarGreen
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            backlinks.forEach { refNote ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.radarGreen.copy(alpha = 0.1f),
+                                    border = BorderStroke(1.dp, palette.radarGreen.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenBacklinkNote(refNote.id) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(10.dp)
+                                    ) {
+                                        DragonBallBadge(stars = refNote.starCount, size = 20.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = refNote.title.ifBlank { "未命名胶囊" },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text("跳转 →", fontSize = 11.sp, color = palette.radarGreen, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item(key = "bottom_spacer") {
@@ -377,7 +495,6 @@ fun NoteEditorScreen(
         )
     }
 
-    // Add Tag Dialog
     if (showTagDialog) {
         var tagInput by remember { mutableStateOf("") }
         AlertDialog(
@@ -405,7 +522,6 @@ fun NoteEditorScreen(
         )
     }
 
-    // Add Web URL Dialog
     if (showWebDialog) {
         var urlInput by remember { mutableStateOf("") }
         AlertDialog(
@@ -431,9 +547,7 @@ fun NoteEditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val trimmed = urlInput.trim()
-                    if (trimmed.isNotEmpty()) {
-                        onAddWebUrl(trimmed)
-                    }
+                    if (trimmed.isNotEmpty()) onAddWebUrl(trimmed)
                     showWebDialog = false
                 }) {
                     Text("嗅探并装入", color = palette.gokuOrange, fontWeight = FontWeight.Bold)
@@ -445,7 +559,6 @@ fun NoteEditorScreen(
         )
     }
 
-    // Delete Note Confirmation
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -465,7 +578,6 @@ fun NoteEditorScreen(
         )
     }
 
-    // Fullscreen Image Viewer
     previewImageBlock?.let { imgBlock ->
         FullscreenImageDialog(
             model = toMediaUri(imgBlock.effectiveSource()),
@@ -511,6 +623,11 @@ private fun BlockCardItem(
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onTextChange: (String) -> Unit,
+    onDisplayNameChange: (String) -> Unit,
+    onAddChecklistItem: () -> Unit,
+    onToggleChecklistItem: (String) -> Unit,
+    onUpdateChecklistItemText: (String, String) -> Unit,
+    onDeleteChecklistItem: (String) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDelete: () -> Unit,
@@ -520,8 +637,15 @@ private fun BlockCardItem(
     onLoadTextPreview: suspend (String) -> String
 ) {
     val palette = LocalDragonPalette.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
     val (typeTitle, typeColor) = when (block.type) {
         BlockType.TEXT -> "文字块" to palette.kameBlue
+        BlockType.CHECKLIST -> "待办清单" to palette.radarGreen
+        BlockType.TOGGLE -> "折叠抽屉" to palette.dragonGold
+        BlockType.CALLOUT -> "高亮提示" to palette.gokuOrange
+        BlockType.CODE -> "代码块" to palette.kameBlue
         BlockType.LOCAL_TEXT_FILE -> "本地文本文件" to palette.kameBlue
         BlockType.IMAGE -> (if (block.isRemote) "网络图片" else "本地图片") to palette.gokuOrange
         BlockType.AUDIO -> (if (block.isRemote) "网络音频" else "本地音频") to palette.radarGreen
@@ -531,7 +655,6 @@ private fun BlockCardItem(
     }
 
     MangaCard(modifier = Modifier.fillMaxWidth()) {
-        // Block Header Toolbar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -553,12 +676,7 @@ private fun BlockCardItem(
                 }
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "删除块",
-                    tint = palette.mutedText,
-                    modifier = Modifier.size(16.dp)
-                )
+                Icon(Icons.Default.Close, contentDescription = "删除块", tint = palette.mutedText, modifier = Modifier.size(16.dp))
             }
         }
 
@@ -569,7 +687,7 @@ private fun BlockCardItem(
                 OutlinedTextField(
                     value = block.text,
                     onValueChange = onTextChange,
-                    placeholder = { Text("在这里自由记录想法、笔记或代码...", color = palette.mutedText) },
+                    placeholder = { Text("自由记录想法，输入 [[笔记名]] 自动生成双向链接...", color = palette.mutedText) },
                     minLines = 3,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = palette.gokuOrange,
@@ -579,6 +697,230 @@ private fun BlockCardItem(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            BlockType.CHECKLIST -> {
+                val doneCount = block.checklistItems.count { it.checked }
+                val totalCount = block.checklistItems.size.coerceAtLeast(1)
+                val progress = doneCount.toFloat() / totalCount.toFloat()
+
+                OutlinedTextField(
+                    value = block.displayName,
+                    onValueChange = onDisplayNameChange,
+                    singleLine = true,
+                    placeholder = { Text("清单标题...", color = palette.mutedText) },
+                    textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.radarGreen,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = palette.radarGreen,
+                    trackColor = palette.radarGreen.copy(alpha = 0.18f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+                Spacer(Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    block.checklistItems.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Checkbox(
+                                checked = item.checked,
+                                onCheckedChange = { onToggleChecklistItem(item.id) },
+                                colors = CheckboxDefaults.colors(checkedColor = palette.radarGreen)
+                            )
+                            OutlinedTextField(
+                                value = item.text,
+                                onValueChange = { onUpdateChecklistItemText(item.id, it) },
+                                placeholder = { Text("输入待办事项...", fontSize = 13.sp, color = palette.mutedText) },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (item.checked) palette.mutedText else MaterialTheme.colorScheme.onSurface
+                                ),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.radarGreen,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onDeleteChecklistItem(item.id) }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "删除项", modifier = Modifier.size(15.dp), tint = palette.mutedText)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onAddChecklistItem) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("添加待办项", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+
+            BlockType.TOGGLE -> {
+                var expanded by remember(block.id) { mutableStateOf(false) }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.dragonGold.copy(alpha = if (palette.isDark) 0.15f else 0.12f),
+                    border = BorderStroke(1.dp, palette.dragonGold.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            IconButton(
+                                onClick = { expanded = !expanded },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = "展开/收起",
+                                    tint = palette.gokuOrange
+                                )
+                            }
+                            OutlinedTextField(
+                                value = block.displayName,
+                                onValueChange = onDisplayNameChange,
+                                singleLine = true,
+                                placeholder = { Text("折叠标题...", color = palette.mutedText) },
+                                textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.gokuOrange,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (expanded) {
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = block.text,
+                                onValueChange = onTextChange,
+                                minLines = 3,
+                                placeholder = { Text("在这里放入需要折叠收纳的详细内容...", color = palette.mutedText) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.gokuOrange,
+                                    unfocusedBorderColor = palette.inkBorder.copy(alpha = 0.2f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else if (block.text.isNotBlank()) {
+                            Text(
+                                text = "已折叠 ${block.text.length} 字（点击左侧箭头展开）",
+                                fontSize = 11.sp,
+                                color = palette.mutedText,
+                                modifier = Modifier.padding(start = 36.dp, top = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            BlockType.CALLOUT -> {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.gokuOrange.copy(alpha = if (palette.isDark) 0.18f else 0.11f),
+                    border = BorderStroke(1.6.dp, palette.gokuOrange),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Bolt,
+                                contentDescription = null,
+                                tint = palette.gokuOrange,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            OutlinedTextField(
+                                value = block.displayName,
+                                onValueChange = onDisplayNameChange,
+                                singleLine = true,
+                                placeholder = { Text("高亮标题（如：关键洞察）", fontSize = 13.sp) },
+                                textStyle = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 14.sp,
+                                    color = palette.gokuOrange
+                                ),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.gokuOrange,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = block.text,
+                            onValueChange = onTextChange,
+                            minLines = 2,
+                            placeholder = { Text("写下最值钱的核心结论、金句或警告...", color = palette.mutedText) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.gokuOrange,
+                                unfocusedBorderColor = Color.Transparent
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            BlockType.CODE -> {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF0E1525),
+                    border = BorderStroke(1.2.dp, palette.kameBlue),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = block.displayName,
+                                onValueChange = onDisplayNameChange,
+                                singleLine = true,
+                                placeholder = { Text("语言（如 python / bash）", color = Color(0xFF8A99B8), fontSize = 12.sp) },
+                                textStyle = MaterialTheme.typography.labelMedium.copy(
+                                    color = palette.dragonGold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.dragonGold,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString(block.text))
+                                Toast.makeText(context, "代码已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                            }) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "复制代码", tint = palette.radarGreen, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        OutlinedTextField(
+                            value = block.text,
+                            onValueChange = onTextChange,
+                            minLines = 4,
+                            placeholder = { Text("// 输入代码或命令...", color = Color(0xFF6B7B9C), fontFamily = FontFamily.Monospace) },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color(0xFFE6EDF7),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.5.sp
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.radarGreen,
+                                unfocusedBorderColor = Color(0xFF233252)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
 
             BlockType.LOCAL_TEXT_FILE -> {
@@ -602,40 +944,19 @@ private fun BlockCardItem(
                         .clickable(onClick = onPreviewImage)
                 )
                 Spacer(Modifier.height(6.dp))
-                MediaFooterActions(
-                    block = block,
-                    onTextChange = onTextChange,
-                    onCache = onCache,
-                    onOpenExternal = onOpenExternal
-                )
+                MediaFooterActions(block, onTextChange, onCache, onOpenExternal)
             }
 
             BlockType.AUDIO -> {
-                InlineAudioPlayer(
-                    source = block.effectiveSource(),
-                    title = block.displayName
-                )
+                InlineAudioPlayer(source = block.effectiveSource(), title = block.displayName)
                 Spacer(Modifier.height(6.dp))
-                MediaFooterActions(
-                    block = block,
-                    onTextChange = onTextChange,
-                    onCache = onCache,
-                    onOpenExternal = onOpenExternal
-                )
+                MediaFooterActions(block, onTextChange, onCache, onOpenExternal)
             }
 
             BlockType.VIDEO -> {
-                InlineVideoPlayer(
-                    source = block.effectiveSource(),
-                    title = block.displayName
-                )
+                InlineVideoPlayer(source = block.effectiveSource(), title = block.displayName)
                 Spacer(Modifier.height(6.dp))
-                MediaFooterActions(
-                    block = block,
-                    onTextChange = onTextChange,
-                    onCache = onCache,
-                    onOpenExternal = onOpenExternal
-                )
+                MediaFooterActions(block, onTextChange, onCache, onOpenExternal)
             }
 
             BlockType.LOCAL_FILE -> {
@@ -649,12 +970,7 @@ private fun BlockCardItem(
                     accent = palette.dragonGold
                 )
                 Spacer(Modifier.height(6.dp))
-                MediaFooterActions(
-                    block = block,
-                    onTextChange = onTextChange,
-                    onCache = onCache,
-                    onOpenExternal = onOpenExternal
-                )
+                MediaFooterActions(block, onTextChange, onCache, onOpenExternal)
             }
 
             BlockType.WEB_RESOURCE -> {
@@ -675,12 +991,7 @@ private fun BlockCardItem(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                MediaFooterActions(
-                    block = block,
-                    onTextChange = onTextChange,
-                    onCache = onCache,
-                    onOpenExternal = onOpenExternal
-                )
+                MediaFooterActions(block, onTextChange, onCache, onOpenExternal)
             }
         }
     }
@@ -732,12 +1043,7 @@ private fun LocalTextFileBlockBody(
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Text(
-                        text = shown,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
-                    )
+                    Text(text = shown, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             } else {
                 Text(
@@ -859,12 +1165,7 @@ private fun MediaFooterActions(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 8.dp)
             ) {
-                Icon(
-                    Icons.Default.CloudDone,
-                    contentDescription = null,
-                    tint = palette.radarGreen,
-                    modifier = Modifier.size(16.dp)
-                )
+                Icon(Icons.Default.CloudDone, contentDescription = null, tint = palette.radarGreen, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("已离线托管", fontSize = 12.sp, color = palette.radarGreen, fontWeight = FontWeight.Bold)
             }
@@ -873,7 +1174,11 @@ private fun MediaFooterActions(
         TextButton(onClick = onOpenExternal) {
             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(if (block.isRemote && !block.isCachedLocally()) "浏览器打开" else "外部打开", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (block.isRemote && !block.isCachedLocally()) "浏览器打开" else "外部打开",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

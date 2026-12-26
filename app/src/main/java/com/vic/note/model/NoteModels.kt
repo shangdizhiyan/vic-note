@@ -6,6 +6,10 @@ import java.util.UUID
 @Serializable
 enum class BlockType {
     TEXT,
+    CHECKLIST,
+    TOGGLE,
+    CALLOUT,
+    CODE,
     LOCAL_TEXT_FILE,
     IMAGE,
     AUDIO,
@@ -13,6 +17,13 @@ enum class BlockType {
     LOCAL_FILE,
     WEB_RESOURCE
 }
+
+@Serializable
+data class ChecklistItem(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String = "",
+    val checked: Boolean = false
+)
 
 @Serializable
 data class NoteBlock(
@@ -25,7 +36,8 @@ data class NoteBlock(
     val mimeType: String = "",
     val fileSizeBytes: Long = 0L,
     val isRemote: Boolean = false,
-    val previewSnippet: String = ""
+    val previewSnippet: String = "",
+    val checklistItems: List<ChecklistItem> = emptyList()
 ) {
     /** Prefer locally cached/copied file if available, otherwise fall back to original URI. */
     fun effectiveSource(): String = localCachedPath.ifBlank { uri }

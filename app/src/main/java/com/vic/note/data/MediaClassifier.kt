@@ -130,7 +130,8 @@ object MediaClassifier {
             block.text.contains(q, ignoreCase = true) ||
                 block.displayName.contains(q, ignoreCase = true) ||
                 block.uri.contains(q, ignoreCase = true) ||
-                block.previewSnippet.contains(q, ignoreCase = true)
+                block.previewSnippet.contains(q, ignoreCase = true) ||
+                block.checklistItems.any { it.text.contains(q, ignoreCase = true) }
         }
     }
 }

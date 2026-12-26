@@ -5,9 +5,13 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vic.note.data.CapsuleRepository
+import com.vic.note.data.DayActivity
+import com.vic.note.data.KnowledgeGraphEngine
 import com.vic.note.data.MediaClassifier
+import com.vic.note.data.NoteTemplateType
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
+import com.vic.note.model.ChecklistItem
 import com.vic.note.model.NoteBlock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,15 @@ data class VicNoteUiState(
 
     val filteredNotes: List<CapsuleNote>
         get() = notes.filter { MediaClassifier.matchesQuery(it, searchQuery, starFilter) }
+
+    val activityHeatmap: List<DayActivity>
+        get() = KnowledgeGraphEngine.buildActivityHeatmap(notes, days = 28)
+
+    val activeOutgoingLinks: List<String>
+        get() = activeNote?.let { KnowledgeGraphEngine.extractWikiLinks(it) }.orEmpty()
+
+    val activeBacklinks: List<CapsuleNote>
+        get() = activeNote?.let { KnowledgeGraphEngine.findBacklinks(it, notes) }.orEmpty()
 }
 
 class VicNoteViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,19 +76,196 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(toastMessage = null) }
     }
 
-    fun createNewNote() {
-        val newNote = CapsuleNote(
-            title = "",
-            starCount = _uiState.value.starFilter ?: 4,
-            blocks = listOf(NoteBlock(type = BlockType.TEXT))
+    fun createNoteFromTemplate(template: NoteTemplateType) {
+        val base = KnowledgeGraphEngine.createFromTemplate(template)
+        val note = if (template == NoteTemplateType.BLANK && _uiState.value.starFilter != null) {
+            base.copy(starCount = _uiState.value.starFilter!!)
+        } else {
+            base
+        }
+        _uiState.update { state ->
+            state.copy(
+                notes = sortNotes(listOf(note) + state.notes),
+                activeNoteId = note.id
+            )
+        }
+        viewModelScope.launch { repository.saveNote(note) }
+    }
+
+    fun openOrCreateTodayDailyNote() {
+        val todayTitle = KnowledgeGraphEngine.todayDateTitle()
+        val existing = _uiState.value.notes.firstOrNull { it.title.equals(todayTitle, ignoreCase = true) }
+        if (existing != null) {
+            openNote(existing.id)
+        } else {
+            createNoteFromTemplate(NoteTemplateType.DAILY)
+        }
+    }
+
+    /** Flomo-style instant thought capture from Home screen. */
+    fun quickCapture(rawText: String) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+
+        val tags = KnowledgeGraphEngine.extractInlineHashtags(trimmed)
+        val firstLine = trimmed.lines().firstOrNull()?.trim().orEmpty()
+        val autoTitle = firstLine
+            .replace(Regex("#[\\p{L}\\p{N}_\\-/]+"), "")
+            .trim()
+            .take(26)
+            .ifBlank { "闪电胶囊" }
+
+        val looksLikeSingleUrl = !trimmed.contains('\n') &&
+            !trimmed.contains(' ') &&
+            (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true))
+
+        if (looksLikeSingleUrl) {
+            val newNote = CapsuleNote(
+                title = "网络速存胶囊",
+                starCount = 4,
+                tags = (tags + "速存").distinct(),
+                blocks = emptyList()
+            )
+            _uiState.update { state ->
+                state.copy(
+                    notes = sortNotes(listOf(newNote) + state.notes),
+                    activeNoteId = newNote.id
+                )
+            }
+            viewModelScope.launch {
+                repository.saveNote(newNote)
+                addWebUrl(trimmed)
+            }
+            return
+        }
+
+        val quickNote = CapsuleNote(
+            title = autoTitle,
+            starCount = 4,
+            tags = (tags + "闪念").distinct(),
+            blocks = listOf(NoteBlock(type = BlockType.TEXT, text = trimmed))
         )
         _uiState.update { state ->
             state.copy(
-                notes = sortNotes(listOf(newNote) + state.notes),
-                activeNoteId = newNote.id
+                notes = sortNotes(listOf(quickNote) + state.notes),
+                toastMessage = "⚡ 闪念已发射入胶囊！"
             )
         }
-        viewModelScope.launch { repository.saveNote(newNote) }
+        viewModelScope.launch { repository.saveNote(quickNote) }
+    }
+
+    /** Flomo-style random memory review ("Hyperbolic Time Chamber Review"). */
+    fun openRandomReviewNote() {
+        val all = _uiState.value.notes
+        if (all.isEmpty()) {
+            _uiState.update { it.copy(toastMessage = "还没有可回顾的胶囊笔记") }
+            return
+        }
+        val picked = all.random()
+        _uiState.update {
+            it.copy(
+                activeNoteId = picked.id,
+                toastMessage = "🎲 精神时光屋随机回顾：${picked.title.ifBlank { "未命名胶囊" }}"
+            )
+        }
+    }
+
+    /** Obsidian-style [[WikiLink]] navigation: opens existing note or creates it on the fly. */
+    fun openOrCreateNoteByTitle(targetTitle: String) {
+        val clean = targetTitle.trim()
+        if (clean.isEmpty()) return
+        val existing = _uiState.value.notes.firstOrNull { it.title.equals(clean, ignoreCase = true) }
+        if (existing != null) {
+            _uiState.update { it.copy(activeNoteId = existing.id) }
+        } else {
+            val created = CapsuleNote(
+                title = clean,
+                starCount = 4,
+                tags = listOf("双链新建"),
+                blocks = listOf(NoteBlock(type = BlockType.TEXT, text = ""))
+            )
+            _uiState.update { state ->
+                state.copy(
+                    notes = sortNotes(listOf(created) + state.notes),
+                    activeNoteId = created.id,
+                    toastMessage = "已通过双链新建胶囊：$clean"
+                )
+            }
+            viewModelScope.launch { repository.saveNote(created) }
+        }
+    }
+
+    /** Android global Share Target: receive shared text/URL from other apps. */
+    fun handleSharedText(sharedText: String, subject: String?) {
+        val trimmed = sharedText.trim()
+        if (trimmed.isEmpty()) return
+
+        val urlRegex = Regex("https?://\\S+")
+        val foundUrl = urlRegex.find(trimmed)?.value
+        val tags = (KnowledgeGraphEngine.extractInlineHashtags(trimmed) + "外部分享").distinct()
+        val title = subject?.trim()?.takeIf { it.isNotEmpty() }
+            ?: trimmed.lines().firstOrNull()?.take(28)?.ifBlank { "外部分享胶囊" }
+            ?: "外部分享胶囊"
+
+        val blocks = mutableListOf<NoteBlock>()
+        if (foundUrl == null || trimmed != foundUrl) {
+            blocks.add(NoteBlock(type = BlockType.TEXT, text = trimmed))
+        }
+
+        val note = CapsuleNote(
+            title = title,
+            starCount = 4,
+            tags = tags,
+            blocks = blocks.ifEmpty { listOf(NoteBlock(type = BlockType.TEXT, text = trimmed)) }
+        )
+
+        _uiState.update { state ->
+            state.copy(
+                notes = sortNotes(listOf(note) + state.notes),
+                activeNoteId = note.id,
+                toastMessage = "已接收外部分享内容！"
+            )
+        }
+        viewModelScope.launch {
+            repository.saveNote(note)
+            if (foundUrl != null) {
+                addWebUrl(foundUrl)
+            }
+        }
+    }
+
+    /** Android global Share Target: receive 1 or more shared files/media URIs. */
+    fun handleSharedUris(uris: List<Uri>, subject: String?) {
+        if (uris.isEmpty()) return
+        val note = CapsuleNote(
+            title = subject?.trim()?.takeIf { it.isNotEmpty() } ?: "分享文件胶囊",
+            starCount = 4,
+            tags = listOf("外部分享"),
+            blocks = emptyList()
+        )
+        _uiState.update { state ->
+            state.copy(
+                notes = sortNotes(listOf(note) + state.notes),
+                activeNoteId = note.id
+            )
+        }
+        viewModelScope.launch {
+            repository.saveNote(note)
+            uris.forEach { uri ->
+                val resolved = repository.resolveLocalUri(uri)
+                val block = NoteBlock(
+                    type = resolved.blockType,
+                    uri = resolved.uriString,
+                    displayName = resolved.displayName,
+                    mimeType = resolved.mimeType,
+                    fileSizeBytes = resolved.fileSizeBytes,
+                    isRemote = false,
+                    previewSnippet = resolved.textSnippet
+                )
+                updateNoteById(note.id) { n -> n.copy(blocks = n.blocks + block) }
+            }
+            _uiState.update { it.copy(toastMessage = "已接收 ${uris.size} 个分享文件！") }
+        }
     }
 
     fun openNote(noteId: String) {
@@ -125,17 +315,105 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         updateNoteById(id) { note -> note.copy(tags = note.tags.filterNot { it == tag }) }
     }
 
-    fun addTextBlock() {
+    fun addTextBlock() = appendBlock(NoteBlock(type = BlockType.TEXT))
+
+    fun addChecklistBlock() = appendBlock(
+        NoteBlock(
+            type = BlockType.CHECKLIST,
+            displayName = "行动清单",
+            checklistItems = listOf(ChecklistItem(text = ""))
+        )
+    )
+
+    fun addToggleBlock() = appendBlock(
+        NoteBlock(
+            type = BlockType.TOGGLE,
+            displayName = "折叠标题（点击展开）",
+            text = ""
+        )
+    )
+
+    fun addCalloutBlock() = appendBlock(
+        NoteBlock(
+            type = BlockType.CALLOUT,
+            displayName = "关键洞察",
+            text = ""
+        )
+    )
+
+    fun addCodeBlock() = appendBlock(
+        NoteBlock(
+            type = BlockType.CODE,
+            displayName = "kotlin",
+            text = ""
+        )
+    )
+
+    private fun appendBlock(block: NoteBlock) {
         val id = _uiState.value.activeNoteId ?: return
-        updateNoteById(id) { note ->
-            note.copy(blocks = note.blocks + NoteBlock(type = BlockType.TEXT))
-        }
+        updateNoteById(id) { note -> note.copy(blocks = note.blocks + block) }
     }
 
     fun updateBlockText(blockId: String, text: String) {
         val id = _uiState.value.activeNoteId ?: return
         updateNoteById(id) { note ->
             note.copy(blocks = note.blocks.map { if (it.id == blockId) it.copy(text = text) else it })
+        }
+    }
+
+    fun updateBlockDisplayName(blockId: String, displayName: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { if (it.id == blockId) it.copy(displayName = displayName) else it })
+        }
+    }
+
+    fun addChecklistItem(blockId: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { block ->
+                if (block.id == blockId) {
+                    block.copy(checklistItems = block.checklistItems + ChecklistItem(text = ""))
+                } else block
+            })
+        }
+    }
+
+    fun toggleChecklistItem(blockId: String, itemId: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { block ->
+                if (block.id == blockId) {
+                    block.copy(checklistItems = block.checklistItems.map { item ->
+                        if (item.id == itemId) item.copy(checked = !item.checked) else item
+                    })
+                } else block
+            })
+        }
+    }
+
+    fun updateChecklistItemText(blockId: String, itemId: String, text: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { block ->
+                if (block.id == blockId) {
+                    block.copy(checklistItems = block.checklistItems.map { item ->
+                        if (item.id == itemId) item.copy(text = text) else item
+                    })
+                } else block
+            })
+        }
+    }
+
+    fun deleteChecklistItem(blockId: String, itemId: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { block ->
+                if (block.id == blockId) {
+                    val left = block.checklistItems.filterNot { it.id == itemId }
+                    block.copy(checklistItems = left.ifEmpty { listOf(ChecklistItem(text = "")) })
+                } else block
+            })
         }
     }
 
@@ -279,6 +557,13 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
             }
+        }
+    }
+
+    fun exportActiveNoteAsMarkdown() {
+        val note = _uiState.value.activeNote ?: return
+        repository.shareMarkdownExport(note).onFailure { err ->
+            _uiState.update { it.copy(toastMessage = "导出失败：${err.localizedMessage ?: ""}") }
         }
     }
 

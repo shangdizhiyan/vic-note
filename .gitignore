@@ -24,10 +24,18 @@ keystore.properties
 .DS_Store
 Thumbs.db
 
-# Local AI Agent三层协作文件（默认仅保留在本地手机，避免公开个人日志；如需开源可移除下方规则）
+# Local AI Agent三层协作文件 & 个人本地资料/构建产物（严格仅保留在手机本地，绝不推入公开仓库）
 SOUL.md
 AGENTS.md
 GEMINI.md
 CLAUDE.md
 MEMORY.md
 memory/
+app资料/
+releases/
+*.jpg
+*.jpeg
+*.png
+!app/src/**/*.png
+!app/src/**/*.jpg
+!app/src/**/*.jpeg

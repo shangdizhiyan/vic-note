@@ -321,6 +321,29 @@ class CapsuleRepository(private val context: Context) {
         })
     }
 
+    fun shareMarkdownExport(note: CapsuleNote): Result<Unit> = runCatching {
+        val md = KnowledgeGraphEngine.exportNoteAsMarkdown(note)
+        val safeTitle = sanitizeFilename(note.title.ifBlank { "VicNote_${note.id.take(6)}" })
+        val outFile = File(context.cacheDir, "$safeTitle.md")
+        outFile.writeText(md, StandardCharsets.UTF_8)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            outFile
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, note.title.ifBlank { "Vic Note 导出" })
+            putExtra(Intent.EXTRA_TEXT, md)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "导出 Markdown 笔记").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+    }
+
     private fun sanitizeFilename(name: String): String =
         name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(80)
 
@@ -331,13 +354,25 @@ class CapsuleRepository(private val context: Context) {
         pinned = true,
         blocks = listOf(
             NoteBlock(
+                type = BlockType.CALLOUT,
+                displayName = "融合 Obsidian + Notion + Flomo 三大精华",
+                text = "把文字、待办、折叠块、代码块、本地任意文本/图片/音视频/附件以及网络文件统统装进同一颗胶囊！"
+            ),
+            NoteBlock(
                 type = BlockType.TEXT,
-                text = "把文字、本地任意文本/代码文件、图片、音频、视频、PDF/压缩包以及网络文件统统装进同一颗胶囊！\n\n" +
-                    "• 点击底部【+ 装入胶囊】按钮，可自由叠加各类内容块\n" +
-                    "• 选中手机里的 .txt / .md / .json / .py 等文本文件，可直接在笔记内展开阅读\n" +
-                    "• 音频与视频支持在笔记内原位播放（本地文件与网络直链都支持）\n" +
-                    "• 点击【收入胶囊】可将外链文件或网络文件离线缓存到本机，断网也不丢\n" +
-                    "• 顶部可自由切换 1~7 星龙珠等级与日/夜双主题！"
+                text = "• 【Flomo 闪电捕捉】首页顶部直接发闪念（自动识别 #标签），还支持其他 App 系统分享直达 Vic Note\n" +
+                    "• 【Obsidian 双链与导出】正文写 [[新胶囊标题]] 自动生成可点击跳转链接，底部自动展示反向链接，支持一键导出标准 .md\n" +
+                    "• 【Notion 万能块与模板】11 种内容块自由混排，支持每日修炼/深度拆解/项目作战室模板\n" +
+                    "• 【全能多媒体】本地文本直接展开读，音视频原位播放，外链与网络文件可一键离线收入胶囊"
+            ),
+            NoteBlock(
+                type = BlockType.CHECKLIST,
+                displayName = "快速上手任务",
+                checklistItems = listOf(
+                    com.vic.note.model.ChecklistItem(text = "在首页顶部试发一条带 #灵感 标签的闪电胶囊"),
+                    com.vic.note.model.ChecklistItem(text = "点击下方的 [[我的第一颗龙珠]] 体验双向链接自动建页"),
+                    com.vic.note.model.ChecklistItem(text = "点击底部栏装入一张图片、一段音频或一个网络链接")
+                )
             )
         )
     )

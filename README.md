@@ -1,25 +1,28 @@
 # Vic Note
 
-> Dragon Ball inspired universal multimodal block-note app for Android (**Kotlin + Jetpack Compose + Material 3**), built via GitHub Actions cloud CI.
+> Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Core Features (`v0.1.0`)
+## Highlights (`v0.2.0`)
 
-- **Universal Multimodal Capsule Blocks**: Freely mix unlimited blocks inside a single note:
-  - Plain text / Markdown writing blocks
-  - **Local arbitrary text & code files** (`.txt`, `.md`, `.json`, `.py`, `.kt`, `.csv`, `.log`, etc.) with inline expandable preview
-  - **Local & remote images** (Coil rendering + pinch-to-zoom fullscreen viewer)
-  - **Local & remote audio** (inline Media3 ExoPlayer with seek bar & duration)
-  - **Local & remote video** (inline Media3 ExoPlayer + fullscreen playback)
-  - **Any local file attachments** (PDF, Office, ZIP, APK, etc.) via Android SAF
-  - **Web links & remote files** (auto type/title sniffing + one-tap offline download into capsule)
-- **Zero-Blocker Storage Ownership**:
-  - Defaults to Android SAF persistable URI references (zero duplicate storage for large videos/audio)
-  - One-tap **"Save into Capsule"** copies local files or downloads remote files into private offline storage
-- **Dragon Ball Inspired Original UI**:
-  - Procedural vector 1–7 Star Dragon Ball rating badges & Dragon Radar search bar
-  - Light ("Manga Warm Paper") & Dark ("Saiyan Space Radar") dual themes
-  - Crisp comic-panel cards & Hoi-Poi capsule pills
+### 1. Universal Multimodal File Capsules
+Freely mix **11 block types** inside any single note:
+- **Structured Blocks (Notion-inspired)**: Text, **Interactive Checklist** (with progress bar), **Toggle Drawer**, **Highlight Callout**, **Syntax Code Block** (one-tap copy), plus **One-Tap Note Templates** (Daily Log, Deep Study, Project War Room).
+- **Local Arbitrary Files**: Inline expandable reader for `.txt`/`.md`/`.json`/`.py`/`.kt`/`.csv`/`.log`, plus images, audio, video, and any document attachment (PDF/Office/ZIP/APK).
+- **Web Resources & Offline Caching**: Paste any URL to auto-detect direct images, audio/video streams (MP3/MP4/M3U8), or web pages; one tap downloads and caches files offline into the capsule.
+
+### 2. Knowledge Graph & Local Ownership (Obsidian-inspired)
+- **`[[WikiLinks]]` & Backlinks Panel**: Type `[[Note Title]]` anywhere to generate clickable jump chips (auto-creates missing target notes) and inspect incoming backlinks at the bottom of every note.
+- **One-Tap Markdown Export**: Export any multimodal capsule as standard Obsidian-compatible `.md` with YAML frontmatter.
+- **Daily Training Log**: One tap from the top bar opens or creates today's daily journal.
+
+### 3. Zero-Friction Mobile Capture (Flomo-inspired)
+- **Home Quick-Capture Bar**: Fire off instant thoughts with automatic `#tag` parsing or paste URLs right from the home screen.
+- **Android Global Share Target**: Share text, links, images, audio, video, or any file from WeChat, browsers, or file managers directly into **Vic Note**.
+- **28-Day Energy Heatmap & Random Review**: Track daily momentum and revisit past capsules at random.
+
+### 4. Dragon Ball Inspired Original UI
+- Procedural vector 1–7 Star Dragon Ball rating badges, Dragon Radar search bar, manga-panel cards, and Light/Dark dual themes.
 
 ## Cloud Build (GitHub Actions)
 
-Every push to `main` runs unit tests and builds an installable Android APK automatically via `.github/workflows/android-build.yml`. Tagged releases (`v*`) automatically publish the APK under **GitHub Releases**.
+Every push to `main` runs JVM unit tests and packages an installable APK automatically via `.github/workflows/android-build.yml`. Tagged releases (`v*`) publish the APK under **GitHub Releases**.
