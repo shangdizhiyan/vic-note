@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.VicNote" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#142850</item>
+        <item name="android:navigationBarColor">#142850</item>
+    </style>
+</resources>

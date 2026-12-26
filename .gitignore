@@ -1,0 +1,33 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+app/build/
+captures/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+local.properties
+
+# Keystores & secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local AI Agent三层协作文件（默认仅保留在本地手机，避免公开个人日志；如需开源可移除下方规则）
+SOUL.md
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+MEMORY.md
+memory/
