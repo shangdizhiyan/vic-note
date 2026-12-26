@@ -193,7 +193,7 @@ fun MangaCard(
 ) {
     val palette = LocalDragonPalette.current
     val shape = RoundedCornerShape(16.dp)
-    val bg = containerColor ?: palette.cardSurface.copy(alpha = if (palette.isDark) 0.90f else 0.92f)
+    val bg = containerColor ?: palette.cardSurface.copy(alpha = if (palette.isDark) 0.78f else 0.84f)
 
     Box(modifier = modifier) {
         // Hard comic offset shadow layer

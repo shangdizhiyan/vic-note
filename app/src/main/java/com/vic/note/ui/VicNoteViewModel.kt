@@ -146,7 +146,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setBackdropOpacity(opacity: Float) = updateBackdropConfig {
-        it.copy(opacity = opacity.coerceIn(0.08f, 0.52f))
+        it.copy(opacity = opacity.coerceIn(0.15f, 0.88f))
     }
 
     fun cycleCharacterNow() {

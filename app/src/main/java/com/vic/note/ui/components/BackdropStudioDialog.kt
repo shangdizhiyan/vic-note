@@ -134,7 +134,7 @@ fun BackdropStudioDialog(
                         Slider(
                             value = config.opacity,
                             onValueChange = onOpacityChange,
-                            valueRange = 0.08f..0.52f,
+                            valueRange = 0.15f..0.88f,
                             colors = SliderDefaults.colors(
                                 thumbColor = palette.gokuOrange,
                                 activeTrackColor = palette.gokuOrange
@@ -142,28 +142,44 @@ fun BackdropStudioDialog(
                         )
                     }
 
-                    // Built-in 7 Dragon Ball fighters selector
-                    Text("内置 7 大龙珠人物背景（点选锁定 / 再次点取消）：", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    // Built-in 7 HD Dragon Ball character thumbnails selector
+                    Text("内置 7 张高清龙珠人物壁纸（点选锁定 / 再次点取消）：", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DragonFighterTheme.entries.forEach { fighter ->
                             val locked = config.lockedFighterName == fighter.name && !config.autoRotateOnScreenChange
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (locked) fighter.primaryAura else fighter.primaryAura.copy(alpha = 0.14f),
-                                border = BorderStroke(1.2.dp, fighter.primaryAura),
-                                modifier = Modifier.clickable {
-                                    onSelectLockedFighter(if (locked) null else fighter)
-                                }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (locked) fighter.primaryAura.copy(alpha = 0.24f) else Color.Transparent)
+                                    .clickable {
+                                        onSelectLockedFighter(if (locked) null else fighter)
+                                    }
+                                    .padding(4.dp)
                             ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        if (locked) 2.2.dp else 1.dp,
+                                        if (locked) fighter.primaryAura else palette.inkBorder.copy(alpha = 0.4f)
+                                    )
+                                ) {
+                                    AsyncImage(
+                                        model = fighter.drawableRes,
+                                        contentDescription = fighter.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(width = 58.dp, height = 78.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = fighter.displayName,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (locked) Color.White else if (palette.isDark) Color.White else palette.inkBorder,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    color = if (locked) fighter.primaryAura else if (palette.isDark) Color.White else palette.inkBorder
                                 )
                             }
                         }

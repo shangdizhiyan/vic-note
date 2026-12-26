@@ -13,11 +13,12 @@ import java.util.UUID
 
 @Serializable
 data class BackdropConfig(
+    val schemaVersion: Int = 2,
     val enabled: Boolean = true,
     val autoRotateOnScreenChange: Boolean = true,
     val lockedFighterName: String? = null,
     val customWallpaperPaths: List<String> = emptyList(),
-    val opacity: Float = 0.24f
+    val opacity: Float = 0.48f
 )
 
 class BackdropStore(private val context: Context) {
@@ -38,7 +39,12 @@ class BackdropStore(private val context: Context) {
         if (!configFile.exists()) return@withContext BackdropConfig()
         runCatching {
             val parsed = json.decodeFromString<BackdropConfig>(configFile.readText(StandardCharsets.UTF_8))
-            parsed.copy(customWallpaperPaths = parsed.customWallpaperPaths.filter { File(it).exists() })
+            val upgradedOpacity = if (parsed.schemaVersion < 2 && parsed.opacity < 0.35f) 0.48f else parsed.opacity
+            parsed.copy(
+                schemaVersion = 2,
+                opacity = upgradedOpacity,
+                customWallpaperPaths = parsed.customWallpaperPaths.filter { File(it).exists() }
+            )
         }.getOrElse { BackdropConfig() }
     }
 
