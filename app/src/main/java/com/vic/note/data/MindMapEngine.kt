@@ -301,6 +301,9 @@ object MindMapEngine {
                         branches.add(sub.copy(colorIndex = c))
                     }
                 }
+                BlockType.DRAWING -> {
+                    branches.add(MindMapNode(label = "🎨 手写涂鸦 (${block.drawingStrokes.size}笔)", colorIndex = c))
+                }
                 BlockType.IMAGE, BlockType.AUDIO, BlockType.VIDEO,
                 BlockType.LOCAL_TEXT_FILE, BlockType.LOCAL_FILE, BlockType.WEB_RESOURCE -> {
                     val label = block.displayName.ifBlank { block.uri.take(28) }.ifBlank { block.type.name }

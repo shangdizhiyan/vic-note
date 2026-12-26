@@ -430,6 +430,43 @@ class NoteExportEngine(private val context: Context) {
                     }
                 }
 
+                BlockType.DRAWING -> {
+                    if (block.drawingStrokes.isNotEmpty()) {
+                        val drawH = 200f
+                        ensureSpace(drawH + 26f)
+                        drawWrappedText("🎨 手写涂鸦（${block.drawingStrokes.size} 笔）", headingPaint, contentWidth)
+                        y += 4f
+                        val rect = RectF(marginX, y, pageWidth - marginX, y + drawH)
+                        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFFDF7") }
+                        val bd = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.parseColor("#142850")
+                            style = Paint.Style.STROKE
+                            strokeWidth = 1f
+                        }
+                        canvas.drawRoundRect(rect, 8f, 8f, bg)
+                        canvas.drawRoundRect(rect, 8f, 8f, bd)
+                        val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            style = Paint.Style.STROKE
+                            strokeCap = Paint.Cap.ROUND
+                            strokeJoin = Paint.Join.ROUND
+                        }
+                        block.drawingStrokes.forEach { st ->
+                            if (st.points.size >= 2) {
+                                sp.color = st.colorHex.toInt()
+                                sp.strokeWidth = (st.width * 0.55f).coerceAtLeast(1.5f)
+                                val p = Path()
+                                st.points.forEachIndexed { idx, pt ->
+                                    val px = rect.left + pt.x * rect.width()
+                                    val py = rect.top + pt.y * rect.height()
+                                    if (idx == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                                }
+                                canvas.drawPath(p, sp)
+                            }
+                        }
+                        y += drawH + 12f
+                    }
+                }
+
                 BlockType.IMAGE -> {
                     val bmp = loadScaledBitmap(block.effectiveSource(), maxWidth = 900, maxHeight = 900)
                     if (bmp != null) {

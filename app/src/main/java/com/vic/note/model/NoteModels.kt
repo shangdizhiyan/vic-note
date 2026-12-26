@@ -11,6 +11,7 @@ enum class BlockType {
     CALLOUT,
     CODE,
     MINDMAP,
+    DRAWING,
     LOCAL_TEXT_FILE,
     IMAGE,
     AUDIO,
@@ -36,6 +37,19 @@ data class MindMapNode(
 )
 
 @Serializable
+data class DrawingPoint(
+    val x: Float,
+    val y: Float
+)
+
+@Serializable
+data class DrawingStroke(
+    val colorHex: Long = 0xFFFF6B00,
+    val width: Float = 6f,
+    val points: List<DrawingPoint> = emptyList()
+)
+
+@Serializable
 data class NoteBlock(
     val id: String = UUID.randomUUID().toString(),
     val type: BlockType,
@@ -48,7 +62,8 @@ data class NoteBlock(
     val isRemote: Boolean = false,
     val previewSnippet: String = "",
     val checklistItems: List<ChecklistItem> = emptyList(),
-    val mindMapRoot: MindMapNode? = null
+    val mindMapRoot: MindMapNode? = null,
+    val drawingStrokes: List<DrawingStroke> = emptyList()
 ) {
     /** Prefer locally cached/copied file if available, otherwise fall back to original URI. */
     fun effectiveSource(): String = localCachedPath.ifBlank { uri }
@@ -61,6 +76,10 @@ data class CapsuleNote(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
     val starCount: Int = 4,
+    val category: String = "灵感",
+    val paperColorId: String = "default",
+    val locked: Boolean = false,
+    val reminderAtMillis: Long? = null,
     val tags: List<String> = emptyList(),
     val pinned: Boolean = false,
     val blocks: List<NoteBlock> = listOf(NoteBlock(type = BlockType.TEXT)),

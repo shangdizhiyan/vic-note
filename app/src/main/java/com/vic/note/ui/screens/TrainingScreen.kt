@@ -20,22 +20,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,9 +51,14 @@ import com.vic.note.data.NoteTemplateType
 import com.vic.note.model.BlockType
 import com.vic.note.ui.VicNoteUiState
 import com.vic.note.ui.components.CapsulePill
+import com.vic.note.ui.components.CleanCapsuleCard
 import com.vic.note.ui.components.DragonBallBadge
 import com.vic.note.ui.components.MangaCard
 import com.vic.note.ui.theme.LocalDragonPalette
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Tab 3: Hyperbolic Time Chamber Training & Review Screen.
@@ -155,6 +168,14 @@ fun TrainingScreen(
                 }
             }
 
+            // 1.5 Easy Notes Interactive Dragon Ball Monthly Calendar
+            item(key = "calendar_view") {
+                DragonCalendarCard(
+                    state = state,
+                    onOpenNote = onOpenNote
+                )
+            }
+
             // 2. Daily Training Journal CTA Card
             item(key = "daily_cta") {
                 MangaCard(
@@ -262,6 +283,160 @@ fun TrainingScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DragonCalendarCard(
+    state: VicNoteUiState,
+    onOpenNote: (String) -> Unit
+) {
+    val palette = LocalDragonPalette.current
+    val dayFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val todayKey = remember { dayFmt.format(Date()) }
+
+    var monthOffset by remember { mutableIntStateOf(0) }
+    var selectedDayKey by remember { mutableStateOf(todayKey) }
+
+    val notesByDay = remember(state.notes) {
+        val map = HashMap<String, MutableList<com.vic.note.model.CapsuleNote>>()
+        state.notes.forEach { n ->
+            val k = dayFmt.format(Date(n.updatedAt))
+            map.getOrPut(k) { mutableListOf() }.add(n)
+            n.reminderAtMillis?.let { rem ->
+                val rk = dayFmt.format(Date(rem))
+                if (rk != k) map.getOrPut(rk) { mutableListOf() }.add(n)
+            }
+        }
+        map
+    }
+
+    val monthCal = remember(monthOffset) {
+        Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, monthOffset)
+        }
+    }
+    val year = monthCal.get(Calendar.YEAR)
+    val month = monthCal.get(Calendar.MONTH) + 1
+    val firstWeekdayOffset = monthCal.get(Calendar.DAY_OF_WEEK) - 1 // Sunday=0
+    val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+    val dayCells = remember(year, month) {
+        val list = ArrayList<Pair<Int, String>?>()
+        repeat(firstWeekdayOffset) { list.add(null) }
+        for (d in 1..daysInMonth) {
+            val key = String.format(Locale.US, "%04d-%02d-%02d", year, month, d)
+            list.add(d to key)
+        }
+        while (list.size % 7 != 0) list.add(null)
+        list
+    }
+
+    MangaCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("📅 龙珠月历 · ${year}年${month}月", fontWeight = FontWeight.Black, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = { monthOffset-- }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "上个月")
+            }
+            IconButton(onClick = { monthOffset++ }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "下个月")
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("日", "一", "二", "三", "四", "五", "六").forEach { w ->
+                Text(
+                    text = w,
+                    textAlign = TextAlign.Center,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.mutedText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        dayCells.chunked(7).forEach { week ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                week.forEach { cell ->
+                    if (cell == null) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        val (dayNum, key) = cell
+                        val hasNotes = !notesByDay[key].isNullOrEmpty()
+                        val isSelected = selectedDayKey == key
+                        val isToday = todayKey == key
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    when {
+                                        isSelected -> palette.gokuOrange
+                                        isToday -> palette.gokuOrange.copy(alpha = 0.18f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable { selectedDayKey = key }
+                                .padding(vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = "$dayNum",
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(
+                                        when {
+                                            hasNotes && isSelected -> Color.White
+                                            hasNotes -> palette.dragonGold
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val dayNotes = notesByDay[selectedDayKey].orEmpty()
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "$selectedDayKey 的胶囊笔记（${dayNotes.size} 篇）：",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = palette.gokuOrange
+        )
+        if (dayNotes.isEmpty()) {
+            Text("这一天暂无记录，点右下角 + 写一条吧", fontSize = 11.5.sp, color = palette.mutedText, modifier = Modifier.padding(top = 4.dp))
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dayNotes.forEach { n ->
+                    CleanCapsuleCard(
+                        note = n,
+                        isMasonry = false,
+                        onClick = { onOpenNote(n.id) },
+                        onLongClick = { onOpenNote(n.id) }
+                    )
                 }
             }
         }

@@ -1,14 +1,19 @@
 package com.vic.note
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,13 +56,17 @@ import androidx.compose.ui.unit.sp
 import coil.Coil
 import coil.ImageLoader
 import coil.memory.MemoryCache
+import com.vic.note.data.ReminderScheduler
 import com.vic.note.ui.MainTab
+import com.vic.note.ui.PinPromptPurpose
 import com.vic.note.ui.VicNoteViewModel
 import com.vic.note.ui.components.BackdropStudioDialog
 import com.vic.note.ui.components.CapsuleLauncherSheet
 import com.vic.note.ui.components.DragonBallBadge
 import com.vic.note.ui.components.DragonCharacterBackdrop
 import com.vic.note.ui.components.ExportCenterDialog
+import com.vic.note.ui.components.PinDialogMode
+import com.vic.note.ui.components.PinLockDialog
 import com.vic.note.ui.screens.HomeScreen
 import com.vic.note.ui.screens.NoteEditorScreen
 import com.vic.note.ui.screens.RadarScreen
@@ -79,6 +88,19 @@ class MainActivity : ComponentActivity() {
             var showBackdropStudio by remember { mutableStateOf(false) }
             var showCapsuleLauncher by remember { mutableStateOf(false) }
             var exportTargetNoteId by remember { mutableStateOf<String?>(null) }
+
+            val notifPermLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { }
+
+            fun scheduleReminderWithPermission(triggerMillis: Long) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                vm.setActiveReminder(triggerMillis)
+            }
 
             LaunchedEffect(state.storageSettings.memoryProfile) {
                 val maxBytes = state.storageSettings.memoryProfile.imageCacheMb * 1024 * 1024
@@ -117,6 +139,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { vm.navigateBackFromEditor() }
                         NoteEditorScreen(
                             note = activeNote,
+                            categories = state.easyPrefs.categories,
                             activeFighterName = state.activeFighter.displayName,
                             hasUnsavedChanges = state.hasUnsavedChanges,
                             outgoingLinks = state.activeOutgoingLinks,
@@ -126,6 +149,11 @@ class MainActivity : ComponentActivity() {
                             onSaveExplicitly = vm::saveActiveNoteExplicitly,
                             onTitleChange = vm::updateActiveTitle,
                             onStarCountChange = vm::updateActiveStarCount,
+                            onCategoryChange = vm::updateActiveCategory,
+                            onPaperColorChange = vm::updateActivePaperColor,
+                            onSetReminder = ::scheduleReminderWithPermission,
+                            onClearReminder = vm::clearActiveReminder,
+                            onRequestToggleLock = { vm.requestToggleLockForNote(activeNote.id) },
                             onOpenBackdropStudio = { showBackdropStudio = true },
                             onTogglePin = { vm.togglePin(activeNote.id) },
                             onOpenExportCenter = { exportTargetNoteId = activeNote.id },
@@ -139,9 +167,11 @@ class MainActivity : ComponentActivity() {
                             onAddCalloutBlock = vm::addCalloutBlock,
                             onAddCodeBlock = vm::addCodeBlock,
                             onAddMindMapBlock = vm::addMindMapBlock,
+                            onAddDrawingBlock = vm::addDrawingBlock,
                             onUpdateBlockText = vm::updateBlockText,
                             onUpdateBlockDisplayName = vm::updateBlockDisplayName,
                             onUpdateMindMapRoot = vm::updateMindMapRoot,
+                            onUpdateDrawingStrokes = vm::updateDrawingStrokes,
                             onAddChecklistItem = vm::addChecklistItem,
                             onToggleChecklistItem = vm::toggleChecklistItem,
                             onUpdateChecklistItemText = vm::updateChecklistItemText,
@@ -187,11 +217,15 @@ class MainActivity : ComponentActivity() {
                                     MainTab.CAPSULES -> HomeScreen(
                                         state = state,
                                         onJumpToRadarSearch = vm::jumpToRadarSearch,
+                                        onToggleMasonryGrid = vm::toggleMasonryGrid,
                                         onSelectSortMode = vm::setSortMode,
-                                        onSelectHomeFilter = vm::setHomeFilter,
+                                        onSelectCategory = vm::selectCategory,
+                                        onAddCategory = vm::addCustomCategory,
+                                        onDeleteCategory = vm::deleteCustomCategory,
                                         onCycleCharacterNow = vm::cycleCharacterNow,
                                         onOpenNote = { vm.openNote(it) },
                                         onTogglePin = vm::togglePin,
+                                        onRequestToggleLock = vm::requestToggleLockForNote,
                                         onChangeNoteStar = vm::updateNoteStarCount,
                                         onExportNote = { id -> exportTargetNoteId = id },
                                         onDeleteNote = vm::deleteNote
@@ -261,6 +295,23 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    state.pinPrompt?.let { prompt ->
+                        val isFirstSetup = state.easyPrefs.pinHash.isNullOrBlank()
+                        val subtitle = when {
+                            isFirstSetup -> "首次使用密码锁，请设置 4 位数字密码（本机 SHA-256 安全加密）"
+                            prompt.purpose == PinPromptPurpose.UNLOCK_TO_OPEN -> "输入 4 位胶囊密码以打开加密笔记"
+                            prompt.purpose == PinPromptPurpose.DISABLE_LOCK -> "验证 4 位密码以解除此笔记的加密锁"
+                            else -> "验证 4 位密码以加密此笔记"
+                        }
+                        PinLockDialog(
+                            mode = if (isFirstSetup) PinDialogMode.SETUP_NEW else PinDialogMode.VERIFY_EXISTING,
+                            subtitle = subtitle,
+                            errorText = prompt.error,
+                            onSubmitPin = vm::submitPin,
+                            onDismiss = vm::dismissPinPrompt
+                        )
+                    }
+
                     if (showBackdropStudio) {
                         BackdropStudioDialog(
                             config = state.backdropConfig,
@@ -289,6 +340,11 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val reminderNoteId = intent.getStringExtra(ReminderScheduler.EXTRA_NOTE_ID)
+        if (!reminderNoteId.isNullOrBlank()) {
+            vm.openNote(reminderNoteId)
+            return
+        }
         val action = intent.action ?: return
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
 

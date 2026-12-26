@@ -39,10 +39,12 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
@@ -54,11 +56,14 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TextFields
@@ -110,15 +115,19 @@ import com.vic.note.data.MindMapEngine
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.DragonImportanceLevel
+import com.vic.note.model.DrawingStroke
 import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
+import com.vic.note.model.NotePaperColor
 import com.vic.note.ui.components.CapsulePill
 import com.vic.note.ui.components.DragonBallBadge
+import com.vic.note.ui.components.DrawingBlockCardBody
 import com.vic.note.ui.components.FullscreenImageDialog
 import com.vic.note.ui.components.InlineAudioPlayer
 import com.vic.note.ui.components.InlineVideoPlayer
 import com.vic.note.ui.components.MangaCard
 import com.vic.note.ui.components.MindMapBlockCardBody
+import com.vic.note.ui.components.ReminderPickerDialog
 import com.vic.note.ui.components.toMediaUri
 import com.vic.note.ui.theme.LocalDragonPalette
 
@@ -126,6 +135,7 @@ import com.vic.note.ui.theme.LocalDragonPalette
 @Composable
 fun NoteEditorScreen(
     note: CapsuleNote,
+    categories: List<String>,
     activeFighterName: String,
     hasUnsavedChanges: Boolean,
     outgoingLinks: List<String>,
@@ -135,6 +145,11 @@ fun NoteEditorScreen(
     onSaveExplicitly: () -> Unit,
     onTitleChange: (String) -> Unit,
     onStarCountChange: (Int) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onPaperColorChange: (String) -> Unit,
+    onSetReminder: (Long) -> Unit,
+    onClearReminder: () -> Unit,
+    onRequestToggleLock: () -> Unit,
     onOpenBackdropStudio: () -> Unit,
     onTogglePin: () -> Unit,
     onOpenExportCenter: () -> Unit,
@@ -148,9 +163,11 @@ fun NoteEditorScreen(
     onAddCalloutBlock: () -> Unit,
     onAddCodeBlock: () -> Unit,
     onAddMindMapBlock: () -> Unit,
+    onAddDrawingBlock: () -> Unit,
     onUpdateBlockText: (String, String) -> Unit,
     onUpdateBlockDisplayName: (String, String) -> Unit,
     onUpdateMindMapRoot: (String, MindMapNode) -> Unit,
+    onUpdateDrawingStrokes: (String, List<DrawingStroke>) -> Unit,
     onAddChecklistItem: (String) -> Unit,
     onToggleChecklistItem: (String, String) -> Unit,
     onUpdateChecklistItemText: (String, String, String) -> Unit,
@@ -167,8 +184,12 @@ fun NoteEditorScreen(
 ) {
     val palette = LocalDragonPalette.current
     val currentLevel = remember(note.starCount) { DragonImportanceLevel.fromStars(note.starCount) }
+    val paperColor = remember(note.paperColorId) { NotePaperColor.fromId(note.paperColorId) }
 
     var showStarPicker by remember { mutableStateOf(false) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
+    var showPaperPicker by remember { mutableStateOf(false) }
+    var showReminderDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
     var showWebDialog by remember { mutableStateOf(false) }
@@ -288,6 +309,22 @@ fun NoteEditorScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("设置定时提醒闹钟", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, tint = palette.gokuOrange) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showReminderDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (note.locked) "解除隐私密码锁" else "给这篇笔记加密码锁", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = palette.starRed) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onRequestToggleLock()
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("龙珠人物背景工坊", fontWeight = FontWeight.Bold) },
                                 leadingIcon = { Icon(Icons.Default.Wallpaper, contentDescription = null, tint = palette.dragonGold) },
                                 onClick = {
@@ -341,6 +378,7 @@ fun NoteEditorScreen(
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         InsertActionChip(Icons.Default.TextFields, "文字", palette.kameBlue, onAddTextBlock)
+                        InsertActionChip(Icons.Default.Brush, "手写涂鸦", palette.starRed, onAddDrawingBlock)
                         InsertActionChip(Icons.Default.AccountTree, "思维导图", palette.capsuleCyan, onAddMindMapBlock)
                         InsertActionChip(Icons.Default.CheckBox, "待办清单", palette.radarGreen, onAddChecklistBlock)
                         InsertActionChip(Icons.Default.ExpandMore, "折叠块", palette.dragonGold, onAddToggleBlock)
@@ -373,9 +411,73 @@ fun NoteEditorScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 1. Title & Tags Header Card
+            // 1. Title, Easy Notes Category/Paper/Reminder Strip & Tags Header Card
             item(key = "header") {
-                MangaCard(modifier = Modifier.fillMaxWidth()) {
+                MangaCard(
+                    containerColor = paperColor.cardColor(palette.isDark),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.kameBlue.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, palette.kameBlue.copy(alpha = 0.6f)),
+                            modifier = Modifier.clickable { showCategoryPicker = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.Folder, contentDescription = null, tint = palette.kameBlue, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(note.category, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = paperColor.swatchColor().copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, palette.inkBorder.copy(alpha = 0.45f)),
+                            modifier = Modifier.clickable { showPaperPicker = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.Palette, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(paperColor.label, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (note.reminderAtMillis != null) palette.gokuOrange.copy(alpha = 0.22f) else palette.paperBackground.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, if (note.reminderAtMillis != null) palette.gokuOrange else palette.inkBorder.copy(alpha = 0.35f)),
+                            modifier = Modifier.clickable { showReminderDialog = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.Alarm, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (note.reminderAtMillis != null) "已设闹钟" else "加提醒",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = note.title,
                         onValueChange = onTitleChange,
@@ -483,6 +585,8 @@ fun NoteEditorScreen(
                     onTextChange = { onUpdateBlockText(block.id, it) },
                     onDisplayNameChange = { onUpdateBlockDisplayName(block.id, it) },
                     onUpdateMindMapRoot = { root -> onUpdateMindMapRoot(block.id, root) },
+                    onUpdateDrawingStrokes = { strokes -> onUpdateDrawingStrokes(block.id, strokes) },
+                    cardPaperColor = paperColor.cardColor(palette.isDark),
                     onAddChecklistItem = { onAddChecklistItem(block.id) },
                     onToggleChecklistItem = { itemId -> onToggleChecklistItem(block.id, itemId) },
                     onUpdateChecklistItemText = { itemId, txt -> onUpdateChecklistItemText(block.id, itemId, txt) },
@@ -552,6 +656,87 @@ fun NoteEditorScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showCategoryPicker) {
+        AlertDialog(
+            onDismissRequest = { showCategoryPicker = false },
+            title = { Text("选择笔记分类", fontWeight = FontWeight.Black) },
+            text = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { cat ->
+                        val selected = note.category == cat
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) palette.gokuOrange else palette.cardSurface,
+                            border = BorderStroke(1.2.dp, if (selected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.4f)),
+                            modifier = Modifier.clickable {
+                                onCategoryChange(cat)
+                                showCategoryPicker = false
+                            }
+                        ) {
+                            Text(
+                                text = cat,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCategoryPicker = false }) { Text("关闭") } }
+        )
+    }
+
+    if (showPaperPicker) {
+        AlertDialog(
+            onDismissRequest = { showPaperPicker = false },
+            title = { Text("选择彩色便签信纸", fontWeight = FontWeight.Black) },
+            text = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NotePaperColor.entries.forEach { pc ->
+                        val selected = note.paperColorId == pc.id
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = pc.cardColor(palette.isDark),
+                            border = BorderStroke(
+                                if (selected) 2.5.dp else 1.2.dp,
+                                if (selected) palette.gokuOrange else palette.inkBorder.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.clickable {
+                                onPaperColorChange(pc.id)
+                                showPaperPicker = false
+                            }
+                        ) {
+                            Text(
+                                text = pc.label + if (selected) " ✓" else "",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showPaperPicker = false }) { Text("关闭") } }
+        )
+    }
+
+    if (showReminderDialog) {
+        ReminderPickerDialog(
+            currentReminderMillis = note.reminderAtMillis,
+            onSetReminder = onSetReminder,
+            onClearReminder = onClearReminder,
+            onDismiss = { showReminderDialog = false }
+        )
     }
 
     // 7-Tier Dragon Ball Importance Level Picker Dialog (7-Star -> 1-Star)
@@ -743,6 +928,8 @@ private fun BlockCardItem(
     onTextChange: (String) -> Unit,
     onDisplayNameChange: (String) -> Unit,
     onUpdateMindMapRoot: (MindMapNode) -> Unit,
+    onUpdateDrawingStrokes: (List<DrawingStroke>) -> Unit,
+    cardPaperColor: Color,
     onAddChecklistItem: () -> Unit,
     onToggleChecklistItem: (String) -> Unit,
     onUpdateChecklistItemText: (String, String) -> Unit,
@@ -766,6 +953,7 @@ private fun BlockCardItem(
         BlockType.CALLOUT -> "高亮提示" to palette.gokuOrange
         BlockType.CODE -> "代码块" to palette.kameBlue
         BlockType.MINDMAP -> "思维导图" to palette.capsuleCyan
+        BlockType.DRAWING -> "手写涂鸦" to palette.starRed
         BlockType.LOCAL_TEXT_FILE -> "本地文本文件" to palette.kameBlue
         BlockType.IMAGE -> (if (block.isRemote) "网络图片" else "本地图片") to palette.gokuOrange
         BlockType.AUDIO -> (if (block.isRemote) "网络音频" else "本地音频") to palette.radarGreen
@@ -774,7 +962,7 @@ private fun BlockCardItem(
         BlockType.WEB_RESOURCE -> "网络文件 / 链接" to palette.capsuleCyan
     }
 
-    MangaCard(modifier = Modifier.fillMaxWidth()) {
+    MangaCard(containerColor = cardPaperColor, modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -1048,6 +1236,13 @@ private fun BlockCardItem(
                 MindMapBlockCardBody(
                     root = root,
                     onUpdateRoot = onUpdateMindMapRoot
+                )
+            }
+
+            BlockType.DRAWING -> {
+                DrawingBlockCardBody(
+                    strokes = block.drawingStrokes,
+                    onSaveStrokes = onUpdateDrawingStrokes
                 )
             }
 

@@ -8,6 +8,8 @@ import com.vic.note.data.BackdropConfig
 import com.vic.note.data.BackdropStore
 import com.vic.note.data.CapsuleRepository
 import com.vic.note.data.DayActivity
+import com.vic.note.data.EasyNotesPrefs
+import com.vic.note.data.EasyNotesStore
 import com.vic.note.data.ExportFormat
 import com.vic.note.data.KnowledgeGraphEngine
 import com.vic.note.data.MediaClassifier
@@ -15,6 +17,8 @@ import com.vic.note.data.MemoryProfile
 import com.vic.note.data.MindMapEngine
 import com.vic.note.data.NoteExportEngine
 import com.vic.note.data.NoteTemplateType
+import com.vic.note.data.PinCrypto
+import com.vic.note.data.ReminderScheduler
 import com.vic.note.data.StorageLimitTier
 import com.vic.note.data.StorageMetrics
 import com.vic.note.data.StorageSettings
@@ -24,6 +28,7 @@ import com.vic.note.data.VaultMediaItem
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
+import com.vic.note.model.DrawingStroke
 import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
 import com.vic.note.model.NoteSortMode
@@ -41,16 +46,24 @@ enum class MainTab(val label: String) {
     SHENRON("神龙")
 }
 
-enum class HomeQuickFilter(val label: String) {
-    ALL("全部"),
-    HIGH_ENERGY("高能 5-7星"),
-    PINNED("已置顶")
+data class PinPromptState(
+    val noteId: String,
+    val purpose: PinPromptPurpose,
+    val error: String? = null
+)
+
+enum class PinPromptPurpose {
+    UNLOCK_TO_OPEN,
+    ENABLE_LOCK,
+    DISABLE_LOCK
 }
 
 data class VicNoteUiState(
     val notes: List<CapsuleNote> = emptyList(),
     val selectedTab: MainTab = MainTab.CAPSULES,
-    val homeFilter: HomeQuickFilter = HomeQuickFilter.ALL,
+    val selectedCategory: String? = null,
+    val easyPrefs: EasyNotesPrefs = EasyNotesPrefs(),
+    val pinPrompt: PinPromptState? = null,
     val activeNoteId: String? = null,
     val noteBackStack: List<String> = emptyList(),
     val searchQuery: String = "",
@@ -74,11 +87,7 @@ data class VicNoteUiState(
 
     val homeNotes: List<CapsuleNote>
         get() {
-            val base = when (homeFilter) {
-                HomeQuickFilter.ALL -> notes
-                HomeQuickFilter.HIGH_ENERGY -> notes.filter { it.starCount >= 5 }
-                HomeQuickFilter.PINNED -> notes.filter { it.pinned }
-            }
+            val base = if (selectedCategory == null) notes else notes.filter { it.category == selectedCategory }
             return applySort(base, sortMode)
         }
 
@@ -179,6 +188,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     private val repository = CapsuleRepository(application.applicationContext)
     private val backdropStore = BackdropStore(application.applicationContext)
     private val storageStore = StorageSettingsStore(application.applicationContext)
+    private val easyStore = EasyNotesStore(application.applicationContext)
     private val exportEngine = NoteExportEngine(application.applicationContext)
 
     private val _uiState = MutableStateFlow(VicNoteUiState())
@@ -189,6 +199,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             val loadedNotes = repository.loadAllNotes()
             val loadedBackdrop = backdropStore.load()
             val loadedStorage = storageStore.load()
+            val loadedEasy = easyStore.load()
             val metrics = storageStore.measureMetrics()
             _uiState.update {
                 it.copy(
@@ -196,8 +207,133 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                     randomReviewNoteId = loadedNotes.randomOrNull()?.id,
                     backdropConfig = loadedBackdrop,
                     storageSettings = loadedStorage,
+                    easyPrefs = loadedEasy,
                     storageMetrics = metrics
                 )
+            }
+        }
+    }
+
+    fun selectCategory(category: String?) {
+        _uiState.update {
+            it.copy(
+                selectedCategory = category,
+                screenTransitionIndex = it.screenTransitionIndex + 1
+            )
+        }
+    }
+
+    fun toggleMasonryGrid() {
+        val next = _uiState.value.easyPrefs.copy(isMasonryGrid = !_uiState.value.easyPrefs.isMasonryGrid)
+        _uiState.update {
+            it.copy(
+                easyPrefs = next,
+                toastMessage = if (next.isMasonryGrid) "已切换：Easy Notes 双列瀑布流" else "已切换：清爽单列视图"
+            )
+        }
+        viewModelScope.launch { easyStore.save(next) }
+    }
+
+    fun addCustomCategory(raw: String) {
+        val clean = raw.trim().take(12)
+        if (clean.isEmpty()) return
+        val current = _uiState.value.easyPrefs
+        if (clean in current.categories) return
+        val next = current.copy(categories = current.categories + clean)
+        _uiState.update { it.copy(easyPrefs = next, selectedCategory = clean, toastMessage = "已创建分类：$clean") }
+        viewModelScope.launch { easyStore.save(next) }
+    }
+
+    fun deleteCustomCategory(cat: String) {
+        val current = _uiState.value.easyPrefs
+        val nextCats = current.categories.filterNot { it == cat }
+        val next = current.copy(categories = nextCats)
+        _uiState.update {
+            it.copy(
+                easyPrefs = next,
+                selectedCategory = if (it.selectedCategory == cat) null else it.selectedCategory
+            )
+        }
+        viewModelScope.launch { easyStore.save(next) }
+    }
+
+    fun updateActiveCategory(category: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { it.copy(category = category) }
+    }
+
+    fun updateActivePaperColor(colorId: String) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { it.copy(paperColorId = colorId) }
+    }
+
+    fun setActiveReminder(triggerAtMillis: Long) {
+        val note = _uiState.value.activeNote ?: return
+        updateNoteById(note.id) { it.copy(reminderAtMillis = triggerAtMillis) }
+        ReminderScheduler.schedule(getApplication(), note.id, note.title, triggerAtMillis)
+        _uiState.update { it.copy(toastMessage = "⏰ 胶囊闹钟提醒已设定！") }
+    }
+
+    fun clearActiveReminder() {
+        val note = _uiState.value.activeNote ?: return
+        updateNoteById(note.id) { it.copy(reminderAtMillis = null) }
+        ReminderScheduler.cancel(getApplication(), note.id)
+        _uiState.update { it.copy(toastMessage = "已取消该笔记提醒") }
+    }
+
+    fun addDrawingBlock() {
+        appendBlock(NoteBlock(type = BlockType.DRAWING, displayName = "手写涂鸦"))
+    }
+
+    fun updateDrawingStrokes(blockId: String, strokes: List<DrawingStroke>) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { if (it.id == blockId) it.copy(drawingStrokes = strokes) else it })
+        }
+    }
+
+    fun requestToggleLockForNote(noteId: String) {
+        val note = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        val purpose = if (note.locked) PinPromptPurpose.DISABLE_LOCK else PinPromptPurpose.ENABLE_LOCK
+        _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = noteId, purpose = purpose)) }
+    }
+
+    fun dismissPinPrompt() {
+        _uiState.update { it.copy(pinPrompt = null) }
+    }
+
+    fun submitPin(pin: String) {
+        val prompt = _uiState.value.pinPrompt ?: return
+        val storedHash = _uiState.value.easyPrefs.pinHash
+
+        if (storedHash.isNullOrBlank()) {
+            // First-time PIN setup
+            val newHash = PinCrypto.hashPin(pin)
+            val nextPrefs = _uiState.value.easyPrefs.copy(pinHash = newHash)
+            _uiState.update { it.copy(easyPrefs = nextPrefs, pinPrompt = null) }
+            viewModelScope.launch { easyStore.save(nextPrefs) }
+            if (prompt.purpose == PinPromptPurpose.ENABLE_LOCK) {
+                updateNoteById(prompt.noteId) { it.copy(locked = true) }
+                _uiState.update { it.copy(toastMessage = "🔒 密码已设好，这篇胶囊已加密上锁！") }
+            }
+            return
+        }
+
+        if (!PinCrypto.verifyPin(pin, storedHash)) {
+            _uiState.update { it.copy(pinPrompt = prompt.copy(error = "密码不正确，请重试")) }
+            return
+        }
+
+        _uiState.update { it.copy(pinPrompt = null) }
+        when (prompt.purpose) {
+            PinPromptPurpose.UNLOCK_TO_OPEN -> openNoteInternal(prompt.noteId, pushCurrentToStack = false)
+            PinPromptPurpose.ENABLE_LOCK -> {
+                updateNoteById(prompt.noteId) { it.copy(locked = true) }
+                _uiState.update { it.copy(toastMessage = "🔒 这篇胶囊已加密上锁！") }
+            }
+            PinPromptPurpose.DISABLE_LOCK -> {
+                updateNoteById(prompt.noteId) { it.copy(locked = false) }
+                _uiState.update { it.copy(toastMessage = "🔓 已解除该笔记密码锁") }
             }
         }
     }
@@ -343,15 +479,6 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 noteBackStack = emptyList(),
                 focusRadarSearchNonce = state.focusRadarSearchNonce + 1,
                 screenTransitionIndex = state.screenTransitionIndex + 1
-            )
-        }
-    }
-
-    fun setHomeFilter(filter: HomeQuickFilter) {
-        _uiState.update {
-            it.copy(
-                homeFilter = filter,
-                screenTransitionIndex = it.screenTransitionIndex + 1
             )
         }
     }
@@ -511,12 +638,14 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun createNoteFromTemplate(template: NoteTemplateType) {
-        val note = KnowledgeGraphEngine.createFromTemplate(template)
+        val activeCat = _uiState.value.selectedCategory ?: _uiState.value.easyPrefs.categories.firstOrNull() ?: "灵感"
+        val note = KnowledgeGraphEngine.createFromTemplate(template).copy(category = activeCat)
         _uiState.update { state ->
             state.copy(
                 notes = sortNotes(listOf(note) + state.notes),
                 activeNoteId = note.id,
                 noteBackStack = emptyList(),
+                hasUnsavedChanges = false,
                 screenTransitionIndex = state.screenTransitionIndex + 1
             )
         }
@@ -710,6 +839,15 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openNote(noteId: String, pushCurrentToStack: Boolean = false) {
+        val target = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        if (target.locked) {
+            _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = noteId, purpose = PinPromptPurpose.UNLOCK_TO_OPEN)) }
+            return
+        }
+        openNoteInternal(noteId, pushCurrentToStack)
+    }
+
+    private fun openNoteInternal(noteId: String, pushCurrentToStack: Boolean) {
         _uiState.update { state ->
             val nextStack = if (pushCurrentToStack && state.activeNoteId != null && state.activeNoteId != noteId) {
                 state.noteBackStack + state.activeNoteId

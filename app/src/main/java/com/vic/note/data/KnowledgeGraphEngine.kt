@@ -320,6 +320,11 @@ object KnowledgeGraphEngine {
                     }
                 }
 
+                BlockType.DRAWING -> {
+                    sb.appendLine("- **手写涂鸦画板**：共 ${block.drawingStrokes.size} 笔矢量手绘")
+                    sb.appendLine()
+                }
+
                 BlockType.IMAGE -> {
                     val src = block.effectiveSource()
                     sb.appendLine("![${block.displayName.ifBlank { "image" }}]($src)")

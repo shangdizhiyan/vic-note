@@ -1,7 +1,10 @@
 package com.vic.note.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +20,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -34,6 +44,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.DragonImportanceLevel
 import com.vic.note.model.NoteSortMode
-import com.vic.note.ui.HomeQuickFilter
 import com.vic.note.ui.VicNoteUiState
 import com.vic.note.ui.components.CleanCapsuleCard
 import com.vic.note.ui.components.DragonBallBadge
@@ -59,24 +70,31 @@ import com.vic.note.ui.components.DragonRadarIcon
 import com.vic.note.ui.theme.LocalDragonPalette
 
 /**
- * Tab 1: Minimalist, high-breathing-room Capsules Home Screen.
- * Top stays ultra-clean so the HD Dragon Ball character backdrop shines through.
+ * Tab 1: Easy Notes inspired Capsules Home Screen.
+ * Clean header + horizontal custom category tabs + 2-column Masonry Grid / List toggle + HD Dragon Ball backdrop.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     state: VicNoteUiState,
     onJumpToRadarSearch: () -> Unit,
+    onToggleMasonryGrid: () -> Unit,
     onSelectSortMode: (NoteSortMode) -> Unit,
-    onSelectHomeFilter: (HomeQuickFilter) -> Unit,
+    onSelectCategory: (String?) -> Unit,
+    onAddCategory: (String) -> Unit,
+    onDeleteCategory: (String) -> Unit,
     onCycleCharacterNow: () -> Unit,
     onOpenNote: (String) -> Unit,
     onTogglePin: (String) -> Unit,
+    onRequestToggleLock: (String) -> Unit,
     onChangeNoteStar: (String, Int) -> Unit,
     onExportNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit
 ) {
     val palette = LocalDragonPalette.current
     var showSortMenu by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
+    var deleteCategoryTarget by remember { mutableStateOf<String?>(null) }
     var actionNote by remember { mutableStateOf<CapsuleNote?>(null) }
     var starPickerNote by remember { mutableStateOf<CapsuleNote?>(null) }
     var confirmDeleteNote by remember { mutableStateOf<CapsuleNote?>(null) }
@@ -86,12 +104,12 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Ultra-clean Header: Brand + Scouter Power Level + Search & Sort only
+        // Ultra-clean Header: Brand + Power Level + Masonry/List Toggle + Search + Sort
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -99,17 +117,17 @@ fun HomeScreen(
                     .weight(1f)
                     .clickable { onCycleCharacterNow() }
             ) {
-                DragonBallBadge(stars = 4, size = 34.dp)
-                Spacer(Modifier.width(10.dp))
+                DragonBallBadge(stars = 4, size = 32.dp)
+                Spacer(Modifier.width(9.dp))
                 Column {
                     Text(
                         text = "Vic Note",
                         fontWeight = FontWeight.Black,
-                        fontSize = 22.sp,
+                        fontSize = 21.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "战力 ${state.powerLevel}  •  守护：${state.activeFighter.displayName}",
+                        text = "战力 ${state.powerLevel} · ${state.activeFighter.displayName}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = palette.gokuOrange
@@ -117,12 +135,29 @@ fun HomeScreen(
                 }
             }
 
+            // Easy Notes Masonry / List View Switcher
             Surface(
                 shape = CircleShape,
-                color = palette.cardSurface.copy(alpha = 0.80f),
+                color = palette.cardSurface.copy(alpha = 0.82f),
                 border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
             ) {
-                IconButton(onClick = onJumpToRadarSearch, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onToggleMasonryGrid, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        imageVector = if (state.easyPrefs.isMasonryGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                        contentDescription = "切换瀑布流/列表视图",
+                        tint = palette.gokuOrange
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(6.dp))
+
+            Surface(
+                shape = CircleShape,
+                color = palette.cardSurface.copy(alpha = 0.82f),
+                border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
+            ) {
+                IconButton(onClick = onJumpToRadarSearch, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "龙珠雷达搜索",
@@ -131,15 +166,15 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
 
             Box {
                 Surface(
                     shape = CircleShape,
-                    color = palette.cardSurface.copy(alpha = 0.80f),
+                    color = palette.cardSurface.copy(alpha = 0.82f),
                     border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
                 ) {
-                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.Default.SwapVert,
                             contentDescription = "排序",
@@ -179,31 +214,68 @@ fun HomeScreen(
             }
         }
 
-        // Minimal 3-Pill Filter Row (leaving upper canvas crisp & open)
+        // Easy Notes Signature Custom Category Notebook Strip
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            HomeQuickFilter.entries.forEach { filter ->
-                val selected = state.homeFilter == filter
+            val allSelected = state.selectedCategory == null
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (allSelected) palette.gokuOrange else palette.cardSurface.copy(alpha = 0.80f),
+                border = BorderStroke(1.3.dp, if (allSelected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)),
+                modifier = Modifier.clickable { onSelectCategory(null) }
+            ) {
+                Text(
+                    text = "全部 (${state.notes.size})",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (allSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                )
+            }
+
+            state.easyPrefs.categories.forEach { cat ->
+                val selected = state.selectedCategory == cat
+                val count = state.notes.count { it.category == cat }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (selected) palette.gokuOrange else palette.cardSurface.copy(alpha = 0.78f),
-                    border = BorderStroke(
-                        1.3.dp,
-                        if (selected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier.clickable { onSelectHomeFilter(filter) }
+                    color = if (selected) palette.kameBlue else palette.cardSurface.copy(alpha = 0.80f),
+                    border = BorderStroke(1.3.dp, if (selected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .combinedClickable(
+                            onClick = { onSelectCategory(cat) },
+                            onLongClick = { deleteCategoryTarget = cat }
+                        )
                 ) {
                     Text(
-                        text = filter.label,
+                        text = if (count > 0) "$cat ($count)" else cat,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                     )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = palette.cardSurface.copy(alpha = 0.78f),
+                border = BorderStroke(1.2.dp, palette.gokuOrange),
+                modifier = Modifier.clickable { showAddCategoryDialog = true }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text("分类", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = palette.gokuOrange)
                 }
             }
         }
@@ -220,7 +292,7 @@ fun HomeScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = palette.cardSurface.copy(alpha = 0.80f),
+                    color = palette.cardSurface.copy(alpha = 0.82f),
                     border = BorderStroke(1.3.dp, palette.inkBorder.copy(alpha = 0.6f))
                 ) {
                     Column(
@@ -229,10 +301,30 @@ fun HomeScreen(
                     ) {
                         DragonRadarIcon(size = 48.dp)
                         Spacer(Modifier.height(10.dp))
-                        Text("当前分组还没有胶囊笔记", fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            text = if (state.selectedCategory != null) "「${state.selectedCategory}」分类里还没有笔记" else "还没有胶囊笔记",
+                            fontWeight = FontWeight.ExtraBold
+                        )
                         Spacer(Modifier.height(4.dp))
                         Text("点击右下角四星龙珠 + 立刻记录", fontSize = 12.sp, color = palette.mutedText)
                     }
+                }
+            }
+        } else if (state.easyPrefs.isMasonryGrid) {
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalItemSpacing = 10.dp,
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 104.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(list, key = { it.id }) { note ->
+                    CleanCapsuleCard(
+                        note = note,
+                        isMasonry = true,
+                        onClick = { onOpenNote(note.id) },
+                        onLongClick = { actionNote = note }
+                    )
                 }
             }
         } else {
@@ -244,6 +336,7 @@ fun HomeScreen(
                 items(list, key = { it.id }) { note ->
                     CleanCapsuleCard(
                         note = note,
+                        isMasonry = false,
                         onClick = { onOpenNote(note.id) },
                         onLongClick = { actionNote = note }
                     )
@@ -252,7 +345,48 @@ fun HomeScreen(
         }
     }
 
-    // Long-press Quick Action Dialog (keeps cards ultra-clean)
+    if (showAddCategoryDialog) {
+        var catInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddCategoryDialog = false },
+            title = { Text("新建自定义笔记本分类", fontWeight = FontWeight.Black) },
+            text = {
+                OutlinedTextField(
+                    value = catInput,
+                    onValueChange = { catInput = it },
+                    singleLine = true,
+                    placeholder = { Text("例如：读书 / 健身 / 创意 / 账本") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (catInput.isNotBlank()) onAddCategory(catInput)
+                    showAddCategoryDialog = false
+                }) { Text("创建", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCategoryDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    deleteCategoryTarget?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { deleteCategoryTarget = null },
+            title = { Text("移除分类「$cat」？", fontWeight = FontWeight.Black) },
+            text = { Text("仅从分类栏移除，分类下的笔记依然安全保留在「全部」中。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteCategory(cat)
+                    deleteCategoryTarget = null
+                }) { Text("移除", color = palette.starRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCategoryTarget = null }) { Text("取消") }
+            }
+        )
+    }
+
     actionNote?.let { target ->
         AlertDialog(
             onDismissRequest = { actionNote = null },
@@ -267,6 +401,10 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ActionRowItem(Icons.Default.PushPin, if (target.pinned) "取消置顶" else "置顶胶囊") {
                         onTogglePin(target.id)
+                        actionNote = null
+                    }
+                    ActionRowItem(Icons.Default.Lock, if (target.locked) "解除隐私密码锁" else "给这篇笔记加密码锁") {
+                        onRequestToggleLock(target.id)
                         actionNote = null
                     }
                     ActionRowItem(Icons.Default.Star, "修改七龙珠重要度等级") {
@@ -341,9 +479,7 @@ fun HomeScreen(
                 TextButton(onClick = {
                     onDeleteNote(target.id)
                     confirmDeleteNote = null
-                }) {
-                    Text("确认销毁", color = palette.starRed, fontWeight = FontWeight.Bold)
-                }
+                }) { Text("确认销毁", color = palette.starRed, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteNote = null }) { Text("取消") }

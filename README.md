@@ -2,9 +2,17 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.6.0`)
+## Highlights (`v0.7.0`)
 
-### 0. Explicit Save, 5-Format Export (PDF/MD/HTML/TXT/ZIP), Native MindMap & Storage/RAM Control
+### 0. Easy Notes Experience + Dragon Ball Universe
+- **2-Column Masonry Grid ⇄ List View**: One-tap toggle between Pinterest-style colorful sticky cards (with image cover previews) and clean list view.
+- **Custom Category Notebook Bar**: Filter or create custom categories (`Work / Life / Study / Ideas / + Custom`) right at the top of Home.
+- **8 Pastel Dragon Ball Paper Colors**: Give each note its own eye-friendly sticky paper color while keeping full-screen HD character backdrops.
+- **Native Drawing & Sketch Pad (13th Block Type)**: Multi-color brush, stroke widths, undo/clear, and direct vector rendering inside exported PDFs.
+- **4-Digit PIN Note Lock**: SHA-256 hashed local privacy lock that hides locked note previews until unlocked.
+- **Interactive Dragon Ball Monthly Calendar & Alarm Reminders**: Flip months, tap any date marked with a Dragon Ball dot to view notes for that day, and set timed system notification alarms.
+
+### 1. Explicit Save, 5-Format Export (PDF/MD/HTML/TXT/ZIP), Native MindMap & Storage/RAM Control
 - **Explicit Save Button**: Live `Save / Saved ✓` pill in the editor top bar backed by automatic atomic disk persistence.
 - **5-Format Offline Export Center**: Save directly to any folder on phone or share via system chooser in **PDF** (multi-page A4 with embedded photos & vector MindMaps), **Markdown (`.md`)**, **Standalone HTML**, **Plain Text (`.txt`)**, or **Full Capsule Archive (`.zip` with attachments)**.
 - **Native Interactive MindMap Engine (12th Block Type)**: Zoom/pan Dragon-Ball colored Bezier mind maps, tap any node to add/edit/recolor/collapse/delete branches, bidirectional Markdown outline conversion, and one-tap **Panoramic MindMap** auto-generated from any note.
