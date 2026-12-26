@@ -182,14 +182,20 @@ object MindMapEngine {
         lines.forEachIndexed { idx, line ->
             val trimmed = line.trim()
             val headingMatch = Regex("^(#{1,6})\\s+(.*)$").find(trimmed)
-            val (level, text) = if (headingMatch != null) {
-                val hashes = headingMatch.groupValues[1].length
-                hashes to headingMatch.groupValues[2].trim()
+            val level: Int
+            val text: String
+            if (headingMatch != null) {
+                level = headingMatch.groupValues[1].length
+                text = headingMatch.groupValues[2].trim()
             } else {
-                val leadingSpaces = line.takeWhile { it == ' ' || it == '\t' }
-                    .sumOf { if (it == '\t') 2 else 1 }
-                val cleanText = trimmed.removePrefix("- ").removePrefix("* ").removePrefix("• ").trim()
-                (2 + leadingSpaces / 2) to cleanText
+                var leadingSpaces = 0
+                for (ch in line) {
+                    if (ch == ' ') leadingSpaces += 1
+                    else if (ch == '\t') leadingSpaces += 2
+                    else break
+                }
+                level = 2 + leadingSpaces / 2
+                text = trimmed.removePrefix("- ").removePrefix("* ").removePrefix("• ").trim()
             }
 
             if (text.isEmpty()) return@forEachIndexed
