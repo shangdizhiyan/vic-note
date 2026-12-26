@@ -2,9 +2,15 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.5.0`)
+## Highlights (`v0.6.0`)
 
-### 0. Clean 4-Tab Dragon Ball Architecture & Hoi-Poi Capsule Launcher
+### 0. Explicit Save, 5-Format Export (PDF/MD/HTML/TXT/ZIP), Native MindMap & Storage/RAM Control
+- **Explicit Save Button**: Live `Save / Saved ✓` pill in the editor top bar backed by automatic atomic disk persistence.
+- **5-Format Offline Export Center**: Save directly to any folder on phone or share via system chooser in **PDF** (multi-page A4 with embedded photos & vector MindMaps), **Markdown (`.md`)**, **Standalone HTML**, **Plain Text (`.txt`)**, or **Full Capsule Archive (`.zip` with attachments)**.
+- **Native Interactive MindMap Engine (12th Block Type)**: Zoom/pan Dragon-Ball colored Bezier mind maps, tap any node to add/edit/recolor/collapse/delete branches, bidirectional Markdown outline conversion, and one-tap **Panoramic MindMap** auto-generated from any note.
+- **Storage & Memory Control Center**: Local-first unlimited storage bounded only by phone disk space, live space radar, optional capacity limit alerts (`Unlimited / 1GB / 5GB / 20GB`), 3-tier RAM image cache profiles (`64MB / 128MB / 256MB`), and one-tap temporary cache cleaner.
+
+### 1. Clean 4-Tab Dragon Ball Architecture & Hoi-Poi Capsule Launcher
 - **4 Dedicated Tabs (Each Paired with Its Own HD Dragon Ball Character Backdrop)**:
   - **Capsules (Home)**: Ultra-clean reading feed with Scouter Power Level header, 3 quick pills, long-press actions, and breathing room for HD character wallpapers.
   - **Radar (Discovery)**: Dragon Radar search + 7-Star Importance Matrix + **Universal Media File Vault** (browse all images, audio, video, text files, attachments, and links across every note) + Tag Cloud.

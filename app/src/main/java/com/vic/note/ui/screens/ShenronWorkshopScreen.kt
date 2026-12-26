@@ -28,10 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -52,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.vic.note.data.KnowledgeGraphEngine
+import com.vic.note.data.MediaClassifier
+import com.vic.note.data.MemoryProfile
+import com.vic.note.data.StorageLimitTier
 import com.vic.note.ui.VicNoteUiState
 import com.vic.note.ui.components.DragonBallBadge
 import com.vic.note.ui.components.DragonFighterTheme
@@ -74,7 +80,10 @@ fun ShenronWorkshopScreen(
     onOpacityChange: (Float) -> Unit,
     onCycleCharacterNow: () -> Unit,
     onImportWallpapers: (List<Uri>) -> Unit,
-    onRemoveCustomWallpaper: (String) -> Unit
+    onRemoveCustomWallpaper: (String) -> Unit,
+    onSelectStorageLimit: (StorageLimitTier) -> Unit,
+    onSelectMemoryProfile: (MemoryProfile) -> Unit,
+    onClearTempCache: () -> Unit
 ) {
     val palette = LocalDragonPalette.current
     val config = state.backdropConfig
@@ -270,7 +279,117 @@ fun ShenronWorkshopScreen(
                 }
             }
 
-            // 3. Appearance & Vault Data Ownership Card
+            // 3. Storage Capacity & RAM Memory Control Center
+            item(key = "storage_and_ram") {
+                val m = state.storageMetrics
+                val s = state.storageSettings
+                MangaCard(borderColor = palette.radarGreen, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Storage, contentDescription = null, tint = palette.radarGreen)
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("存储空间与运行内存控制中心", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            Text(
+                                text = "本地优先架构 · 默认无限存储（手机剩余 ${MediaClassifier.formatFileSize(m.deviceFreeBytes).ifBlank { "检测中" }}）",
+                                fontSize = 11.sp,
+                                color = palette.radarGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "本机已用：${MediaClassifier.formatFileSize(m.totalAppUsedBytes).ifBlank { "0 B" }}（笔记文本 ${MediaClassifier.formatFileSize(m.notesJsonBytes).ifBlank { "0 B" }} · 托管附件 ${MediaClassifier.formatFileSize(m.attachmentsBytes).ifBlank { "0 B" }} · 临时缓存 ${MediaClassifier.formatFileSize(m.tempCacheBytes).ifBlank { "0 B" }}）",
+                        fontSize = 11.5.sp,
+                        color = palette.mutedText
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+                    Text("胶囊存储上限策略：", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StorageLimitTier.entries.forEach { tier ->
+                            val selected = s.limitTier == tier
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) palette.radarGreen else palette.paperBackground.copy(alpha = 0.65f),
+                                border = BorderStroke(1.2.dp, if (selected) palette.inkBorder else palette.radarGreen.copy(alpha = 0.6f)),
+                                modifier = Modifier.clickable { onSelectStorageLimit(tier) }
+                            ) {
+                                Text(
+                                    text = tier.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else palette.mutedText,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Memory, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("运行内存（RAM）图片缓存档位：", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MemoryProfile.entries.forEach { profile ->
+                            val selected = s.memoryProfile == profile
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) palette.gokuOrange.copy(alpha = 0.22f) else palette.paperBackground.copy(alpha = 0.55f),
+                                border = BorderStroke(1.2.dp, if (selected) palette.gokuOrange else palette.inkBorder.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectMemoryProfile(profile) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = profile.label + if (selected) " ✓" else "",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (selected) palette.gokuOrange else palette.mutedText
+                                        )
+                                        Text(profile.desc, fontSize = 11.sp, color = palette.mutedText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = palette.kameBlue.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, palette.kameBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onClearTempCache)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(vertical = 9.dp)
+                        ) {
+                            Icon(Icons.Default.CleaningServices, contentDescription = null, tint = palette.kameBlue, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("一键清理临时缓存（绝不删正式笔记）", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = palette.kameBlue)
+                        }
+                    }
+                }
+            }
+
+            // 4. Appearance & Vault Data Ownership Card
             item(key = "theme_and_data") {
                 MangaCard(modifier = Modifier.fillMaxWidth()) {
                     Row(

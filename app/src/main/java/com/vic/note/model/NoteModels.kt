@@ -10,6 +10,7 @@ enum class BlockType {
     TOGGLE,
     CALLOUT,
     CODE,
+    MINDMAP,
     LOCAL_TEXT_FILE,
     IMAGE,
     AUDIO,
@@ -26,6 +27,15 @@ data class ChecklistItem(
 )
 
 @Serializable
+data class MindMapNode(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String = "中心主题",
+    val colorIndex: Int = 0,
+    val collapsed: Boolean = false,
+    val children: List<MindMapNode> = emptyList()
+)
+
+@Serializable
 data class NoteBlock(
     val id: String = UUID.randomUUID().toString(),
     val type: BlockType,
@@ -37,7 +47,8 @@ data class NoteBlock(
     val fileSizeBytes: Long = 0L,
     val isRemote: Boolean = false,
     val previewSnippet: String = "",
-    val checklistItems: List<ChecklistItem> = emptyList()
+    val checklistItems: List<ChecklistItem> = emptyList(),
+    val mindMapRoot: MindMapNode? = null
 ) {
     /** Prefer locally cached/copied file if available, otherwise fall back to original URI. */
     fun effectiveSource(): String = localCachedPath.ifBlank { uri }

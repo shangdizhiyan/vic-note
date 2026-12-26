@@ -311,6 +311,15 @@ object KnowledgeGraphEngine {
                     sb.appendLine()
                 }
 
+                BlockType.MINDMAP -> {
+                    val root = block.mindMapRoot
+                    if (root != null) {
+                        sb.appendLine("### 🧠 思维导图：${root.label}")
+                        sb.appendLine(MindMapEngine.toOutlineText(root))
+                        sb.appendLine()
+                    }
+                }
+
                 BlockType.IMAGE -> {
                     val src = block.effectiveSource()
                     sb.appendLine("![${block.displayName.ifBlank { "image" }}]($src)")

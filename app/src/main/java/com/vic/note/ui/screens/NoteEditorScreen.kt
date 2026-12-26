@@ -37,11 +37,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.Wallpaper
@@ -103,9 +106,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.vic.note.data.MediaClassifier
+import com.vic.note.data.MindMapEngine
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.DragonImportanceLevel
+import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
 import com.vic.note.ui.components.CapsulePill
 import com.vic.note.ui.components.DragonBallBadge
@@ -113,6 +118,7 @@ import com.vic.note.ui.components.FullscreenImageDialog
 import com.vic.note.ui.components.InlineAudioPlayer
 import com.vic.note.ui.components.InlineVideoPlayer
 import com.vic.note.ui.components.MangaCard
+import com.vic.note.ui.components.MindMapBlockCardBody
 import com.vic.note.ui.components.toMediaUri
 import com.vic.note.ui.theme.LocalDragonPalette
 
@@ -121,15 +127,18 @@ import com.vic.note.ui.theme.LocalDragonPalette
 fun NoteEditorScreen(
     note: CapsuleNote,
     activeFighterName: String,
+    hasUnsavedChanges: Boolean,
     outgoingLinks: List<String>,
     backlinks: List<CapsuleNote>,
     busyMessage: String?,
     onBack: () -> Unit,
+    onSaveExplicitly: () -> Unit,
     onTitleChange: (String) -> Unit,
     onStarCountChange: (Int) -> Unit,
     onOpenBackdropStudio: () -> Unit,
     onTogglePin: () -> Unit,
-    onExportMarkdown: () -> Unit,
+    onOpenExportCenter: () -> Unit,
+    onGeneratePanoramicMindMap: () -> Unit,
     onDeleteNote: () -> Unit,
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
@@ -138,8 +147,10 @@ fun NoteEditorScreen(
     onAddToggleBlock: () -> Unit,
     onAddCalloutBlock: () -> Unit,
     onAddCodeBlock: () -> Unit,
+    onAddMindMapBlock: () -> Unit,
     onUpdateBlockText: (String, String) -> Unit,
     onUpdateBlockDisplayName: (String, String) -> Unit,
+    onUpdateMindMapRoot: (String, MindMapNode) -> Unit,
     onAddChecklistItem: (String) -> Unit,
     onToggleChecklistItem: (String, String) -> Unit,
     onUpdateChecklistItemText: (String, String, String) -> Unit,
@@ -212,6 +223,38 @@ fun NoteEditorScreen(
                     }
                 },
                 actions = {
+                    // Explicit Save Status Pill Button
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (hasUnsavedChanges) palette.gokuOrange else palette.radarGreen.copy(alpha = 0.25f),
+                        border = BorderStroke(
+                            1.2.dp,
+                            if (hasUnsavedChanges) Color.White else palette.radarGreen
+                        ),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .clickable(onClick = onSaveExplicitly)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (hasUnsavedChanges) Icons.Default.Save else Icons.Default.Check,
+                                contentDescription = "保存笔记",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (hasUnsavedChanges) "保存" else "已保存",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
                     Box {
                         IconButton(onClick = { showMoreMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多操作", tint = Color.White)
@@ -221,19 +264,27 @@ fun NoteEditorScreen(
                             onDismissRequest = { showMoreMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (note.pinned) "取消置顶" else "置顶胶囊", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.gokuOrange) },
+                                text = { Text("导出 PDF / MD / HTML / TXT / ZIP", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, tint = palette.gokuOrange) },
                                 onClick = {
                                     showMoreMenu = false
-                                    onTogglePin()
+                                    onOpenExportCenter()
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("导出标准 Markdown (.md)", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, tint = palette.radarGreen) },
+                                text = { Text("一键生成整篇思维导图", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null, tint = palette.capsuleCyan) },
                                 onClick = {
                                     showMoreMenu = false
-                                    onExportMarkdown()
+                                    onGeneratePanoramicMindMap()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (note.pinned) "取消置顶" else "置顶胶囊", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.radarGreen) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onTogglePin()
                                 }
                             )
                             DropdownMenuItem(
@@ -290,6 +341,7 @@ fun NoteEditorScreen(
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         InsertActionChip(Icons.Default.TextFields, "文字", palette.kameBlue, onAddTextBlock)
+                        InsertActionChip(Icons.Default.AccountTree, "思维导图", palette.capsuleCyan, onAddMindMapBlock)
                         InsertActionChip(Icons.Default.CheckBox, "待办清单", palette.radarGreen, onAddChecklistBlock)
                         InsertActionChip(Icons.Default.ExpandMore, "折叠块", palette.dragonGold, onAddToggleBlock)
                         InsertActionChip(Icons.Default.Bolt, "高亮提示", palette.gokuOrange, onAddCalloutBlock)
@@ -430,6 +482,7 @@ fun NoteEditorScreen(
                     canMoveDown = index < note.blocks.lastIndex,
                     onTextChange = { onUpdateBlockText(block.id, it) },
                     onDisplayNameChange = { onUpdateBlockDisplayName(block.id, it) },
+                    onUpdateMindMapRoot = { root -> onUpdateMindMapRoot(block.id, root) },
                     onAddChecklistItem = { onAddChecklistItem(block.id) },
                     onToggleChecklistItem = { itemId -> onToggleChecklistItem(block.id, itemId) },
                     onUpdateChecklistItemText = { itemId, txt -> onUpdateChecklistItemText(block.id, itemId, txt) },
@@ -689,6 +742,7 @@ private fun BlockCardItem(
     canMoveDown: Boolean,
     onTextChange: (String) -> Unit,
     onDisplayNameChange: (String) -> Unit,
+    onUpdateMindMapRoot: (MindMapNode) -> Unit,
     onAddChecklistItem: () -> Unit,
     onToggleChecklistItem: (String) -> Unit,
     onUpdateChecklistItemText: (String, String) -> Unit,
@@ -711,6 +765,7 @@ private fun BlockCardItem(
         BlockType.TOGGLE -> "折叠抽屉" to palette.dragonGold
         BlockType.CALLOUT -> "高亮提示" to palette.gokuOrange
         BlockType.CODE -> "代码块" to palette.kameBlue
+        BlockType.MINDMAP -> "思维导图" to palette.capsuleCyan
         BlockType.LOCAL_TEXT_FILE -> "本地文本文件" to palette.kameBlue
         BlockType.IMAGE -> (if (block.isRemote) "网络图片" else "本地图片") to palette.gokuOrange
         BlockType.AUDIO -> (if (block.isRemote) "网络音频" else "本地音频") to palette.radarGreen
@@ -986,6 +1041,14 @@ private fun BlockCardItem(
                         )
                     }
                 }
+            }
+
+            BlockType.MINDMAP -> {
+                val root = block.mindMapRoot ?: MindMapEngine.createDefaultRoot(block.displayName)
+                MindMapBlockCardBody(
+                    root = root,
+                    onUpdateRoot = onUpdateMindMapRoot
+                )
             }
 
             BlockType.LOCAL_TEXT_FILE -> {

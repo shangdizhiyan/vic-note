@@ -273,7 +273,7 @@ fun HomeScreen(
                         actionNote = null
                         starPickerNote = target
                     }
-                    ActionRowItem(Icons.Default.IosShare, "导出标准 Markdown (.md)") {
+                    ActionRowItem(Icons.Default.IosShare, "导出 PDF / MD / HTML / TXT / ZIP") {
                         onExportNote(target.id)
                         actionNote = null
                     }

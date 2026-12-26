@@ -8,14 +8,23 @@ import com.vic.note.data.BackdropConfig
 import com.vic.note.data.BackdropStore
 import com.vic.note.data.CapsuleRepository
 import com.vic.note.data.DayActivity
+import com.vic.note.data.ExportFormat
 import com.vic.note.data.KnowledgeGraphEngine
 import com.vic.note.data.MediaClassifier
+import com.vic.note.data.MemoryProfile
+import com.vic.note.data.MindMapEngine
+import com.vic.note.data.NoteExportEngine
 import com.vic.note.data.NoteTemplateType
+import com.vic.note.data.StorageLimitTier
+import com.vic.note.data.StorageMetrics
+import com.vic.note.data.StorageSettings
+import com.vic.note.data.StorageSettingsStore
 import com.vic.note.data.VaultMediaCategory
 import com.vic.note.data.VaultMediaItem
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
+import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
 import com.vic.note.model.NoteSortMode
 import com.vic.note.ui.components.DragonFighterTheme
@@ -53,6 +62,9 @@ data class VicNoteUiState(
     val randomReviewNoteId: String? = null,
     val darkTheme: Boolean = false,
     val backdropConfig: BackdropConfig = BackdropConfig(),
+    val storageSettings: StorageSettings = StorageSettings(),
+    val storageMetrics: StorageMetrics = StorageMetrics(),
+    val hasUnsavedChanges: Boolean = false,
     val screenTransitionIndex: Int = 0,
     val busyMessage: String? = null,
     val toastMessage: String? = null
@@ -166,6 +178,8 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
     private val repository = CapsuleRepository(application.applicationContext)
     private val backdropStore = BackdropStore(application.applicationContext)
+    private val storageStore = StorageSettingsStore(application.applicationContext)
+    private val exportEngine = NoteExportEngine(application.applicationContext)
 
     private val _uiState = MutableStateFlow(VicNoteUiState())
     val uiState: StateFlow<VicNoteUiState> = _uiState.asStateFlow()
@@ -174,13 +188,134 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val loadedNotes = repository.loadAllNotes()
             val loadedBackdrop = backdropStore.load()
+            val loadedStorage = storageStore.load()
+            val metrics = storageStore.measureMetrics()
             _uiState.update {
                 it.copy(
                     notes = loadedNotes,
                     randomReviewNoteId = loadedNotes.randomOrNull()?.id,
-                    backdropConfig = loadedBackdrop
+                    backdropConfig = loadedBackdrop,
+                    storageSettings = loadedStorage,
+                    storageMetrics = metrics
                 )
             }
+        }
+    }
+
+    fun refreshStorageMetrics() {
+        viewModelScope.launch {
+            val metrics = storageStore.measureMetrics()
+            _uiState.update { it.copy(storageMetrics = metrics) }
+        }
+    }
+
+    fun setStorageLimitTier(tier: StorageLimitTier) {
+        val next = _uiState.value.storageSettings.copy(limitTier = tier)
+        _uiState.update { it.copy(storageSettings = next, toastMessage = "存储策略已设为：${tier.label}") }
+        viewModelScope.launch { storageStore.save(next) }
+    }
+
+    fun setMemoryProfile(profile: MemoryProfile) {
+        val next = _uiState.value.storageSettings.copy(memoryProfile = profile)
+        _uiState.update { it.copy(storageSettings = next, toastMessage = "内存策略已切换：${profile.label}") }
+        viewModelScope.launch { storageStore.save(next) }
+    }
+
+    fun clearTemporaryCache() {
+        viewModelScope.launch {
+            val freed = storageStore.clearTempCache()
+            val metrics = storageStore.measureMetrics()
+            val freedText = MediaClassifier.formatFileSize(freed).ifBlank { "0 B" }
+            _uiState.update {
+                it.copy(
+                    storageMetrics = metrics,
+                    toastMessage = "已清理临时缓存，释放 $freedText（正式笔记 100% 完好）"
+                )
+            }
+        }
+    }
+
+    /** Explicit manual save button with instant disk flush + limit check + feedback. */
+    fun saveActiveNoteExplicitly() {
+        val note = _uiState.value.activeNote ?: return
+        viewModelScope.launch {
+            repository.saveNote(note)
+            val metrics = storageStore.measureMetrics()
+            val limitBytes = _uiState.value.storageSettings.limitTier.maxBytes
+            val overLimitWarning = if (limitBytes != null && metrics.totalAppUsedBytes > limitBytes) {
+                "（提醒：已超过设定的 ${_uiState.value.storageSettings.limitTier.label}）"
+            } else ""
+            _uiState.update {
+                it.copy(
+                    hasUnsavedChanges = false,
+                    storageMetrics = metrics,
+                    toastMessage = "✅ 已安全保存到本机$overLimitWarning"
+                )
+            }
+        }
+    }
+
+    fun suggestedExportFileName(note: CapsuleNote, format: ExportFormat): String =
+        exportEngine.suggestedFileName(note, format)
+
+    fun exportNoteShare(noteId: String, format: ExportFormat) {
+        val note = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "正在生成 ${format.label}...") }
+            val res = exportEngine.exportToCacheAndShare(note, format)
+            res.onSuccess {
+                _uiState.update { it.copy(busyMessage = null, toastMessage = "已生成 ${format.label}") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(busyMessage = null, toastMessage = "导出失败：${err.localizedMessage ?: ""}") }
+            }
+        }
+    }
+
+    fun exportNoteToUri(noteId: String, format: ExportFormat, targetUri: Uri) {
+        val note = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "正在写入 ${format.label} 到手机...") }
+            val res = exportEngine.exportToUri(note, format, targetUri)
+            res.onSuccess {
+                _uiState.update { it.copy(busyMessage = null, toastMessage = "✅ 已成功导出保存为 ${format.extension.uppercase()}！") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(busyMessage = null, toastMessage = "保存失败：${err.localizedMessage ?: ""}") }
+            }
+        }
+    }
+
+    fun addMindMapBlock() {
+        val activeTitle = _uiState.value.activeNote?.title.orEmpty().ifBlank { "中心主题" }
+        appendBlock(
+            NoteBlock(
+                type = BlockType.MINDMAP,
+                displayName = activeTitle,
+                mindMapRoot = MindMapEngine.createDefaultRoot(activeTitle)
+            )
+        )
+    }
+
+    fun generatePanoramicMindMapForActiveNote() {
+        val note = _uiState.value.activeNote ?: return
+        val overview = MindMapEngine.buildOverviewFromNote(note)
+        appendBlock(
+            NoteBlock(
+                type = BlockType.MINDMAP,
+                displayName = "全景脑图：${overview.label}",
+                mindMapRoot = overview
+            )
+        )
+        _uiState.update { it.copy(toastMessage = "🧠 已根据当前笔记一键生成全景思维导图！") }
+    }
+
+    fun updateMindMapRoot(blockId: String, newRoot: MindMapNode) {
+        val id = _uiState.value.activeNoteId ?: return
+        updateNoteById(id) { note ->
+            note.copy(blocks = note.blocks.map { block ->
+                if (block.id == blockId) {
+                    block.copy(displayName = newRoot.label, mindMapRoot = newRoot)
+                } else block
+            })
         }
     }
 
@@ -191,8 +326,12 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 selectedTab = tab,
                 activeNoteId = null,
                 noteBackStack = emptyList(),
+                hasUnsavedChanges = false,
                 screenTransitionIndex = nextIdx
             )
+        }
+        if (tab == MainTab.SHENRON) {
+            refreshStorageMetrics()
         }
     }
 
@@ -580,6 +719,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 activeNoteId = noteId,
                 noteBackStack = nextStack,
+                hasUnsavedChanges = false,
                 screenTransitionIndex = state.screenTransitionIndex + 1
             )
         }
@@ -936,7 +1076,10 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                     note
                 }
             }
-            state.copy(notes = sortNotes(mapped))
+            state.copy(
+                notes = sortNotes(mapped),
+                hasUnsavedChanges = if (state.activeNoteId == noteId) true else state.hasUnsavedChanges
+            )
         }
         updatedNote?.let { toSave ->
             viewModelScope.launch { repository.saveNote(toSave) }

@@ -131,7 +131,8 @@ object MediaClassifier {
                 block.displayName.contains(q, ignoreCase = true) ||
                 block.uri.contains(q, ignoreCase = true) ||
                 block.previewSnippet.contains(q, ignoreCase = true) ||
-                block.checklistItems.any { it.text.contains(q, ignoreCase = true) }
+                block.checklistItems.any { it.text.contains(q, ignoreCase = true) } ||
+                (block.mindMapRoot != null && MindMapEngine.toOutlineText(block.mindMapRoot).contains(q, ignoreCase = true))
         }
     }
 }

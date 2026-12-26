@@ -48,12 +48,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
+import coil.ImageLoader
+import coil.memory.MemoryCache
 import com.vic.note.ui.MainTab
 import com.vic.note.ui.VicNoteViewModel
 import com.vic.note.ui.components.BackdropStudioDialog
 import com.vic.note.ui.components.CapsuleLauncherSheet
 import com.vic.note.ui.components.DragonBallBadge
 import com.vic.note.ui.components.DragonCharacterBackdrop
+import com.vic.note.ui.components.ExportCenterDialog
 import com.vic.note.ui.screens.HomeScreen
 import com.vic.note.ui.screens.NoteEditorScreen
 import com.vic.note.ui.screens.RadarScreen
@@ -74,6 +78,19 @@ class MainActivity : ComponentActivity() {
             val state by vm.uiState.collectAsState()
             var showBackdropStudio by remember { mutableStateOf(false) }
             var showCapsuleLauncher by remember { mutableStateOf(false) }
+            var exportTargetNoteId by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(state.storageSettings.memoryProfile) {
+                val maxBytes = state.storageSettings.memoryProfile.imageCacheMb * 1024 * 1024
+                val loader = ImageLoader.Builder(applicationContext)
+                    .memoryCache {
+                        MemoryCache.Builder(applicationContext)
+                            .maxSizeBytes(maxBytes)
+                            .build()
+                    }
+                    .build()
+                Coil.setImageLoader(loader)
+            }
 
             LaunchedEffect(state.toastMessage) {
                 state.toastMessage?.let { msg ->
@@ -101,15 +118,18 @@ class MainActivity : ComponentActivity() {
                         NoteEditorScreen(
                             note = activeNote,
                             activeFighterName = state.activeFighter.displayName,
+                            hasUnsavedChanges = state.hasUnsavedChanges,
                             outgoingLinks = state.activeOutgoingLinks,
                             backlinks = state.activeBacklinks,
                             busyMessage = state.busyMessage,
                             onBack = vm::navigateBackFromEditor,
+                            onSaveExplicitly = vm::saveActiveNoteExplicitly,
                             onTitleChange = vm::updateActiveTitle,
                             onStarCountChange = vm::updateActiveStarCount,
                             onOpenBackdropStudio = { showBackdropStudio = true },
                             onTogglePin = { vm.togglePin(activeNote.id) },
-                            onExportMarkdown = vm::exportActiveNoteAsMarkdown,
+                            onOpenExportCenter = { exportTargetNoteId = activeNote.id },
+                            onGeneratePanoramicMindMap = vm::generatePanoramicMindMapForActiveNote,
                             onDeleteNote = { vm.deleteNote(activeNote.id) },
                             onAddTag = vm::addTagToActive,
                             onRemoveTag = vm::removeTagFromActive,
@@ -118,8 +138,10 @@ class MainActivity : ComponentActivity() {
                             onAddToggleBlock = vm::addToggleBlock,
                             onAddCalloutBlock = vm::addCalloutBlock,
                             onAddCodeBlock = vm::addCodeBlock,
+                            onAddMindMapBlock = vm::addMindMapBlock,
                             onUpdateBlockText = vm::updateBlockText,
                             onUpdateBlockDisplayName = vm::updateBlockDisplayName,
+                            onUpdateMindMapRoot = vm::updateMindMapRoot,
                             onAddChecklistItem = vm::addChecklistItem,
                             onToggleChecklistItem = vm::toggleChecklistItem,
                             onUpdateChecklistItemText = vm::updateChecklistItemText,
@@ -171,7 +193,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenNote = { vm.openNote(it) },
                                         onTogglePin = vm::togglePin,
                                         onChangeNoteStar = vm::updateNoteStarCount,
-                                        onExportNote = vm::exportNoteAsMarkdown,
+                                        onExportNote = { id -> exportTargetNoteId = id },
                                         onDeleteNote = vm::deleteNote
                                     )
 
@@ -203,7 +225,10 @@ class MainActivity : ComponentActivity() {
                                         onOpacityChange = vm::setBackdropOpacity,
                                         onCycleCharacterNow = vm::cycleCharacterNow,
                                         onImportWallpapers = vm::importCustomWallpapers,
-                                        onRemoveCustomWallpaper = vm::removeCustomWallpaper
+                                        onRemoveCustomWallpaper = vm::removeCustomWallpaper,
+                                        onSelectStorageLimit = vm::setStorageLimitTier,
+                                        onSelectMemoryProfile = vm::setMemoryProfile,
+                                        onClearTempCache = vm::clearTemporaryCache
                                     )
                                 }
                             }
@@ -218,6 +243,22 @@ class MainActivity : ComponentActivity() {
                             onOpenTodayDaily = vm::openOrCreateTodayDailyNote,
                             onCreateWithLocalUri = vm::createNoteWithLocalUri
                         )
+                    }
+
+                    exportTargetNoteId?.let { targetId ->
+                        val targetNote = state.notes.firstOrNull { it.id == targetId }
+                        if (targetNote != null) {
+                            ExportCenterDialog(
+                                note = targetNote,
+                                suggestedFileName = { fmt -> vm.suggestedExportFileName(targetNote, fmt) },
+                                onExportShare = { fmt -> vm.exportNoteShare(targetNote.id, fmt) },
+                                onExportSaveToUri = { fmt, uri ->
+                                    exportTargetNoteId = null
+                                    vm.exportNoteToUri(targetNote.id, fmt, uri)
+                                },
+                                onDismiss = { exportTargetNoteId = null }
+                            )
+                        }
                     }
 
                     if (showBackdropStudio) {
