@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -66,6 +68,8 @@ import com.vic.note.data.DayActivity
 import com.vic.note.data.NoteTemplateType
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
+import com.vic.note.model.DragonImportanceLevel
+import com.vic.note.model.NoteSortMode
 import com.vic.note.ui.VicNoteUiState
 import com.vic.note.ui.components.CapsulePill
 import com.vic.note.ui.components.DragonBallBadge
@@ -82,7 +86,10 @@ fun HomeScreen(
     state: VicNoteUiState,
     onSearchChange: (String) -> Unit,
     onStarFilterChange: (Int?) -> Unit,
+    onToggleSortMode: () -> Unit,
     onToggleDarkTheme: () -> Unit,
+    onOpenBackdropStudio: () -> Unit,
+    onCycleCharacterNow: () -> Unit,
     onQuickCapture: (String) -> Unit,
     onOpenTodayDaily: () -> Unit,
     onOpenRandomReview: () -> Unit,
@@ -97,16 +104,19 @@ fun HomeScreen(
     var quickInput by remember { mutableStateOf("") }
 
     Scaffold(
-        containerColor = palette.paperBackground,
+        containerColor = if (state.backdropConfig.enabled) Color.Transparent else palette.paperBackground,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = palette.kameBlue,
+                    containerColor = palette.kameBlue.copy(alpha = 0.95f),
                     titleContentColor = Color.White,
                     actionIconContentColor = Color.White
                 ),
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onCycleCharacterNow() }
+                    ) {
                         DragonBallBadge(stars = 4, size = 30.dp)
                         Spacer(Modifier.width(10.dp))
                         Column {
@@ -117,16 +127,28 @@ fun HomeScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = "CAPSULE MULTIMODAL VAULT v0.2",
-                                fontSize = 9.sp,
+                                text = if (state.backdropConfig.enabled) {
+                                    "当前战士：${state.activeFighter.displayName}（点我切换）"
+                                } else {
+                                    "CAPSULE MULTIMODAL VAULT v0.3"
+                                },
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.dragonGold,
-                                letterSpacing = 1.0.sp
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenBackdropStudio) {
+                        Icon(
+                            imageVector = Icons.Default.Wallpaper,
+                            contentDescription = "龙珠人物背景工坊",
+                            tint = palette.gokuOrange
+                        )
+                    }
                     IconButton(onClick = onOpenTodayDaily) {
                         Icon(
                             imageVector = Icons.Default.CalendarToday,
@@ -280,7 +302,7 @@ fun HomeScreen(
                 )
             }
 
-            // 4. 1..7 Dragon Ball Star Filter Strip
+            // 4. Sort Toggle + 7-Tier Dragon Ball Importance Filter Strip (7-Star to 1-Star)
             item(key = "star_filter") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -290,10 +312,31 @@ fun HomeScreen(
                         .horizontalScroll(rememberScrollState())
                         .padding(vertical = 2.dp)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (state.sortMode == NoteSortMode.IMPORTANCE_DESC) palette.gokuOrange else palette.kameBlue,
+                        border = BorderStroke(1.3.dp, palette.inkBorder),
+                        modifier = Modifier.clickable { onToggleSortMode() }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(Icons.Default.SwapVert, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = state.sortMode.label,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
                     val allSelected = state.starFilter == null
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (allSelected) palette.kameBlue else palette.cardSurface,
+                        color = if (allSelected) palette.kameBlue else palette.cardSurface.copy(alpha = 0.92f),
                         border = BorderStroke(1.3.dp, palette.inkBorder),
                         modifier = Modifier.clickable { onStarFilterChange(null) }
                     ) {
@@ -306,26 +349,27 @@ fun HomeScreen(
                         )
                     }
 
-                    for (star in 1..7) {
-                        val selected = state.starFilter == star
+                    DragonImportanceLevel.entries.reversed().forEach { level ->
+                        val selected = state.starFilter == level.stars
+                        val accent = level.accentColor()
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (selected) palette.gokuOrange else palette.cardSurface,
+                            color = if (selected) accent else palette.cardSurface.copy(alpha = 0.92f),
                             border = BorderStroke(
                                 1.3.dp,
-                                if (selected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)
+                                if (selected) palette.inkBorder else accent.copy(alpha = 0.65f)
                             ),
-                            modifier = Modifier.clickable { onStarFilterChange(star) }
+                            modifier = Modifier.clickable { onStarFilterChange(level.stars) }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             ) {
-                                DragonBallBadge(stars = star, size = 18.dp)
+                                DragonBallBadge(stars = level.stars, size = 18.dp)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = "${star}星",
-                                    fontSize = 12.sp,
+                                    text = "${level.stars}星·${level.rankTitle}",
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
@@ -539,6 +583,8 @@ private fun NoteSummaryCard(
         )
     }
 
+    val level = remember(note.starCount) { DragonImportanceLevel.fromStars(note.starCount) }
+
     MangaCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth()
@@ -556,12 +602,22 @@ private fun NoteSummaryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = dateText + if (note.pinned) "  •  已置顶" else "",
-                    fontSize = 11.sp,
-                    color = if (note.pinned) palette.gokuOrange else palette.mutedText,
-                    fontWeight = if (note.pinned) FontWeight.Bold else FontWeight.Normal
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${level.ballName}·${level.rankTitle}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = level.accentColor()
+                    )
+                    Text(
+                        text = "  •  $dateText" + if (note.pinned) "  •  已置顶" else "",
+                        fontSize = 11.sp,
+                        color = if (note.pinned) palette.gokuOrange else palette.mutedText,
+                        fontWeight = if (note.pinned) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
                 Icon(

@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vic.note.data.BackdropConfig
+import com.vic.note.data.BackdropStore
 import com.vic.note.data.CapsuleRepository
 import com.vic.note.data.DayActivity
 import com.vic.note.data.KnowledgeGraphEngine
@@ -13,6 +15,8 @@ import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
 import com.vic.note.model.NoteBlock
+import com.vic.note.model.NoteSortMode
+import com.vic.note.ui.components.DragonFighterTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +28,10 @@ data class VicNoteUiState(
     val activeNoteId: String? = null,
     val searchQuery: String = "",
     val starFilter: Int? = null,
+    val sortMode: NoteSortMode = NoteSortMode.UPDATED_DESC,
     val darkTheme: Boolean = false,
+    val backdropConfig: BackdropConfig = BackdropConfig(),
+    val screenTransitionIndex: Int = 0,
     val busyMessage: String? = null,
     val toastMessage: String? = null
 ) {
@@ -32,7 +39,19 @@ data class VicNoteUiState(
         get() = notes.firstOrNull { it.id == activeNoteId }
 
     val filteredNotes: List<CapsuleNote>
-        get() = notes.filter { MediaClassifier.matchesQuery(it, searchQuery, starFilter) }
+        get() {
+            val matched = notes.filter { MediaClassifier.matchesQuery(it, searchQuery, starFilter) }
+            return when (sortMode) {
+                NoteSortMode.UPDATED_DESC -> matched.sortedWith(
+                    compareByDescending<CapsuleNote> { it.pinned }.thenByDescending { it.updatedAt }
+                )
+                NoteSortMode.IMPORTANCE_DESC -> matched.sortedWith(
+                    compareByDescending<CapsuleNote> { it.pinned }
+                        .thenByDescending { it.starCount }
+                        .thenByDescending { it.updatedAt }
+                )
+            }
+        }
 
     val activityHeatmap: List<DayActivity>
         get() = KnowledgeGraphEngine.buildActivityHeatmap(notes, days = 28)
@@ -42,24 +61,150 @@ data class VicNoteUiState(
 
     val activeBacklinks: List<CapsuleNote>
         get() = activeNote?.let { KnowledgeGraphEngine.findBacklinks(it, notes) }.orEmpty()
+
+    /** Resolves which Dragon Ball fighter illustration to render for the current screen state. */
+    val activeFighter: DragonFighterTheme
+        get() {
+            if (!backdropConfig.autoRotateOnScreenChange && backdropConfig.lockedFighterName != null) {
+                DragonFighterTheme.entries.firstOrNull { it.name == backdropConfig.lockedFighterName }?.let { return it }
+            }
+            // 7-Star Shenron notes showcase Shenron on open unless user cycles manually
+            val note = activeNote
+            if (note != null && note.starCount == 7 && screenTransitionIndex % 2 == 1) {
+                return DragonFighterTheme.SHENRON
+            }
+            val fighters = DragonFighterTheme.entries
+            val idx = Math.floorMod(screenTransitionIndex, fighters.size)
+            return fighters[idx]
+        }
+
+    /** Resolves custom user-imported Dragon Ball wallpaper (rotates on every screen transition). */
+    val activeCustomWallpaperPath: String?
+        get() {
+            val list = backdropConfig.customWallpaperPaths
+            if (list.isEmpty()) return null
+            val idx = if (backdropConfig.autoRotateOnScreenChange) {
+                Math.floorMod(screenTransitionIndex, list.size)
+            } else {
+                0
+            }
+            return list[idx]
+        }
 }
 
 class VicNoteViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CapsuleRepository(application.applicationContext)
+    private val backdropStore = BackdropStore(application.applicationContext)
 
     private val _uiState = MutableStateFlow(VicNoteUiState())
     val uiState: StateFlow<VicNoteUiState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val loaded = repository.loadAllNotes()
-            _uiState.update { it.copy(notes = loaded) }
+            val loadedNotes = repository.loadAllNotes()
+            val loadedBackdrop = backdropStore.load()
+            _uiState.update { it.copy(notes = loadedNotes, backdropConfig = loadedBackdrop) }
         }
     }
 
     fun toggleDarkTheme() {
-        _uiState.update { it.copy(darkTheme = !it.darkTheme) }
+        _uiState.update {
+            it.copy(
+                darkTheme = !it.darkTheme,
+                screenTransitionIndex = it.screenTransitionIndex + 1
+            )
+        }
+    }
+
+    fun toggleSortMode() {
+        _uiState.update { state ->
+            val next = if (state.sortMode == NoteSortMode.UPDATED_DESC) {
+                NoteSortMode.IMPORTANCE_DESC
+            } else {
+                NoteSortMode.UPDATED_DESC
+            }
+            state.copy(
+                sortMode = next,
+                toastMessage = "已切换排序：${next.label}（${if (next == NoteSortMode.IMPORTANCE_DESC) "七星→一星" else "最新编辑优先"}）"
+            )
+        }
+    }
+
+    fun setBackdropEnabled(enabled: Boolean) = updateBackdropConfig { it.copy(enabled = enabled) }
+
+    fun setBackdropAutoRotate(autoRotate: Boolean) = updateBackdropConfig {
+        it.copy(autoRotateOnScreenChange = autoRotate)
+    }
+
+    fun selectLockedFighter(fighter: DragonFighterTheme?) = updateBackdropConfig {
+        if (fighter == null) {
+            it.copy(lockedFighterName = null, autoRotateOnScreenChange = true)
+        } else {
+            it.copy(lockedFighterName = fighter.name, autoRotateOnScreenChange = false)
+        }
+    }
+
+    fun setBackdropOpacity(opacity: Float) = updateBackdropConfig {
+        it.copy(opacity = opacity.coerceIn(0.08f, 0.52f))
+    }
+
+    fun cycleCharacterNow() {
+        _uiState.update { state ->
+            val nextIndex = state.screenTransitionIndex + 1
+            val nextState = state.copy(
+                screenTransitionIndex = nextIndex,
+                backdropConfig = state.backdropConfig.copy(autoRotateOnScreenChange = true)
+            )
+            nextState.copy(
+                toastMessage = if (nextState.backdropConfig.customWallpaperPaths.isNotEmpty()) {
+                    "已切换下一张相册龙珠壁纸"
+                } else {
+                    "背景切换为：${nextState.activeFighter.displayName}"
+                }
+            )
+        }
+    }
+
+    fun importCustomWallpapers(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(busyMessage = "正在导入相册龙珠人物图包...") }
+            val imported = backdropStore.importCustomWallpapers(uris)
+            if (imported.isNotEmpty()) {
+                val updated = _uiState.value.backdropConfig.copy(
+                    enabled = true,
+                    autoRotateOnScreenChange = true,
+                    customWallpaperPaths = _uiState.value.backdropConfig.customWallpaperPaths + imported
+                )
+                backdropStore.save(updated)
+                _uiState.update {
+                    it.copy(
+                        backdropConfig = updated,
+                        screenTransitionIndex = it.screenTransitionIndex + 1,
+                        busyMessage = null,
+                        toastMessage = "已导入 ${imported.size} 张高清龙珠壁纸，切换界面自动轮换！"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(busyMessage = null, toastMessage = "导入图片失败") }
+            }
+        }
+    }
+
+    fun removeCustomWallpaper(path: String) {
+        viewModelScope.launch {
+            backdropStore.removeCustomWallpaper(path)
+            updateBackdropConfig { cfg ->
+                cfg.copy(customWallpaperPaths = cfg.customWallpaperPaths.filterNot { it == path })
+            }
+        }
+    }
+
+    private fun updateBackdropConfig(transform: (BackdropConfig) -> BackdropConfig) {
+        val next = transform(_uiState.value.backdropConfig)
+        _uiState.update { it.copy(backdropConfig = next) }
+        viewModelScope.launch { backdropStore.save(next) }
     }
 
     fun setSearchQuery(query: String) {
@@ -68,7 +213,10 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
     fun setStarFilter(star: Int?) {
         _uiState.update { state ->
-            state.copy(starFilter = if (state.starFilter == star) null else star)
+            state.copy(
+                starFilter = if (state.starFilter == star) null else star,
+                screenTransitionIndex = state.screenTransitionIndex + 1
+            )
         }
     }
 
@@ -86,7 +234,8 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { state ->
             state.copy(
                 notes = sortNotes(listOf(note) + state.notes),
-                activeNoteId = note.id
+                activeNoteId = note.id,
+                screenTransitionIndex = state.screenTransitionIndex + 1
             )
         }
         viewModelScope.launch { repository.saveNote(note) }
@@ -102,7 +251,6 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Flomo-style instant thought capture from Home screen. */
     fun quickCapture(rawText: String) {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
@@ -122,14 +270,15 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         if (looksLikeSingleUrl) {
             val newNote = CapsuleNote(
                 title = "网络速存胶囊",
-                starCount = 4,
+                starCount = 2,
                 tags = (tags + "速存").distinct(),
                 blocks = emptyList()
             )
             _uiState.update { state ->
                 state.copy(
                     notes = sortNotes(listOf(newNote) + state.notes),
-                    activeNoteId = newNote.id
+                    activeNoteId = newNote.id,
+                    screenTransitionIndex = state.screenTransitionIndex + 1
                 )
             }
             viewModelScope.launch {
@@ -141,20 +290,19 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
         val quickNote = CapsuleNote(
             title = autoTitle,
-            starCount = 4,
+            starCount = 1, // 1-Star: Daily Flash Thought
             tags = (tags + "闪念").distinct(),
             blocks = listOf(NoteBlock(type = BlockType.TEXT, text = trimmed))
         )
         _uiState.update { state ->
             state.copy(
                 notes = sortNotes(listOf(quickNote) + state.notes),
-                toastMessage = "⚡ 闪念已发射入胶囊！"
+                toastMessage = "⚡ 一星闪念已发射入胶囊！"
             )
         }
         viewModelScope.launch { repository.saveNote(quickNote) }
     }
 
-    /** Flomo-style random memory review ("Hyperbolic Time Chamber Review"). */
     fun openRandomReviewNote() {
         val all = _uiState.value.notes
         if (all.isEmpty()) {
@@ -165,18 +313,23 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 activeNoteId = picked.id,
+                screenTransitionIndex = it.screenTransitionIndex + 1,
                 toastMessage = "🎲 精神时光屋随机回顾：${picked.title.ifBlank { "未命名胶囊" }}"
             )
         }
     }
 
-    /** Obsidian-style [[WikiLink]] navigation: opens existing note or creates it on the fly. */
     fun openOrCreateNoteByTitle(targetTitle: String) {
         val clean = targetTitle.trim()
         if (clean.isEmpty()) return
         val existing = _uiState.value.notes.firstOrNull { it.title.equals(clean, ignoreCase = true) }
         if (existing != null) {
-            _uiState.update { it.copy(activeNoteId = existing.id) }
+            _uiState.update {
+                it.copy(
+                    activeNoteId = existing.id,
+                    screenTransitionIndex = it.screenTransitionIndex + 1
+                )
+            }
         } else {
             val created = CapsuleNote(
                 title = clean,
@@ -188,6 +341,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 state.copy(
                     notes = sortNotes(listOf(created) + state.notes),
                     activeNoteId = created.id,
+                    screenTransitionIndex = state.screenTransitionIndex + 1,
                     toastMessage = "已通过双链新建胶囊：$clean"
                 )
             }
@@ -195,7 +349,6 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Android global Share Target: receive shared text/URL from other apps. */
     fun handleSharedText(sharedText: String, subject: String?) {
         val trimmed = sharedText.trim()
         if (trimmed.isEmpty()) return
@@ -214,7 +367,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
         val note = CapsuleNote(
             title = title,
-            starCount = 4,
+            starCount = 3,
             tags = tags,
             blocks = blocks.ifEmpty { listOf(NoteBlock(type = BlockType.TEXT, text = trimmed)) }
         )
@@ -223,6 +376,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 notes = sortNotes(listOf(note) + state.notes),
                 activeNoteId = note.id,
+                screenTransitionIndex = state.screenTransitionIndex + 1,
                 toastMessage = "已接收外部分享内容！"
             )
         }
@@ -234,19 +388,19 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Android global Share Target: receive 1 or more shared files/media URIs. */
     fun handleSharedUris(uris: List<Uri>, subject: String?) {
         if (uris.isEmpty()) return
         val note = CapsuleNote(
             title = subject?.trim()?.takeIf { it.isNotEmpty() } ?: "分享文件胶囊",
-            starCount = 4,
+            starCount = 3,
             tags = listOf("外部分享"),
             blocks = emptyList()
         )
         _uiState.update { state ->
             state.copy(
                 notes = sortNotes(listOf(note) + state.notes),
-                activeNoteId = note.id
+                activeNoteId = note.id,
+                screenTransitionIndex = state.screenTransitionIndex + 1
             )
         }
         viewModelScope.launch {
@@ -269,11 +423,21 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openNote(noteId: String) {
-        _uiState.update { it.copy(activeNoteId = noteId) }
+        _uiState.update {
+            it.copy(
+                activeNoteId = noteId,
+                screenTransitionIndex = it.screenTransitionIndex + 1
+            )
+        }
     }
 
     fun closeEditor() {
-        _uiState.update { it.copy(activeNoteId = null) }
+        _uiState.update {
+            it.copy(
+                activeNoteId = null,
+                screenTransitionIndex = it.screenTransitionIndex + 1
+            )
+        }
     }
 
     fun deleteNote(noteId: String) {
@@ -281,6 +445,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             state.copy(
                 notes = state.notes.filterNot { it.id == noteId },
                 activeNoteId = if (state.activeNoteId == noteId) null else state.activeNoteId,
+                screenTransitionIndex = state.screenTransitionIndex + 1,
                 toastMessage = "胶囊笔记已销毁"
             )
         }
@@ -298,7 +463,11 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateActiveStarCount(stars: Int) {
         val id = _uiState.value.activeNoteId ?: return
-        updateNoteById(id) { it.copy(starCount = stars.coerceIn(1, 7)) }
+        val clamped = stars.coerceIn(1, 7)
+        updateNoteById(id) { it.copy(starCount = clamped) }
+        if (clamped == 7) {
+            _uiState.update { it.copy(screenTransitionIndex = 1, toastMessage = "🐉 已升级为七星球·神龙必达！召唤神龙背景！") }
+        }
     }
 
     fun addTagToActive(rawTag: String) {

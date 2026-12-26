@@ -2,7 +2,12 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.2.0`)
+## Highlights (`v0.3.0`)
+
+### 0. Goku Launcher Icon, Dynamic Character Backdrops & 7-Tier Dragon Ball Importance
+- **Goku Vector Adaptive Icon**: Procedural martial-arts warrior launcher icon with spiky hair, orange/blue gi, four-star emblem, and golden ki aura.
+- **Dynamic Character Backdrop Engine**: Smooth crossfade transitions swap Dragon Ball inspired fighters (**Goku, Vegeta, Piccolo, Gohan, Bulma Capsule Tech, Trunks, Shenron**) on every screen change, with an in-app **Backdrop Studio** to adjust opacity, lock a fighter, or import your own local gallery wallpaper pack (stored privately on device).
+- **7-Tier Dragon Ball Importance Ranking**: From **1-Star (Daily Flash)** up to **7-Star (Shenron Ultimate)**, with one-tap importance sorting (7→1) and star filtering.
 
 ### 1. Universal Multimodal File Capsules
 Freely mix **11 block types** inside any single note:

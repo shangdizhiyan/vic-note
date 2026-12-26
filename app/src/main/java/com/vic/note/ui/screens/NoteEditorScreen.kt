@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -101,6 +102,7 @@ import coil.compose.AsyncImage
 import com.vic.note.data.MediaClassifier
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
+import com.vic.note.model.DragonImportanceLevel
 import com.vic.note.model.NoteBlock
 import com.vic.note.ui.components.CapsulePill
 import com.vic.note.ui.components.DragonBallBadge
@@ -115,12 +117,14 @@ import com.vic.note.ui.theme.LocalDragonPalette
 @Composable
 fun NoteEditorScreen(
     note: CapsuleNote,
+    activeFighterName: String,
     outgoingLinks: List<String>,
     backlinks: List<CapsuleNote>,
     busyMessage: String?,
     onBack: () -> Unit,
     onTitleChange: (String) -> Unit,
     onStarCountChange: (Int) -> Unit,
+    onOpenBackdropStudio: () -> Unit,
     onTogglePin: () -> Unit,
     onExportMarkdown: () -> Unit,
     onDeleteNote: () -> Unit,
@@ -148,6 +152,7 @@ fun NoteEditorScreen(
     onLoadTextPreview: suspend (String) -> String
 ) {
     val palette = LocalDragonPalette.current
+    val currentLevel = remember(note.starCount) { DragonImportanceLevel.fromStars(note.starCount) }
 
     var showStarPicker by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
@@ -162,11 +167,11 @@ fun NoteEditorScreen(
     }
 
     Scaffold(
-        containerColor = palette.paperBackground,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = palette.kameBlue,
+                    containerColor = palette.kameBlue.copy(alpha = 0.95f),
                     titleContentColor = Color.White,
                     navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
@@ -183,15 +188,33 @@ fun NoteEditorScreen(
                     ) {
                         DragonBallBadge(stars = note.starCount, size = 28.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${note.starCount}星胶囊",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = palette.dragonGold
-                        )
+                        Column {
+                            Text(
+                                text = "${currentLevel.ballName}·${currentLevel.rankTitle}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.dragonGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "背景：$activeFighterName（点此调重要度）",
+                                fontSize = 10.sp,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenBackdropStudio) {
+                        Icon(
+                            imageVector = Icons.Default.Wallpaper,
+                            contentDescription = "背景人物工坊",
+                            tint = palette.gokuOrange
+                        )
+                    }
                     IconButton(onClick = onExportMarkdown) {
                         Icon(
                             imageVector = Icons.Default.IosShare,
@@ -456,35 +479,55 @@ fun NoteEditorScreen(
         }
     }
 
-    // 1..7 Dragon Ball Star Picker Dialog
+    // 7-Tier Dragon Ball Importance Level Picker Dialog (7-Star -> 1-Star)
     if (showStarPicker) {
         AlertDialog(
             onDismissRequest = { showStarPicker = false },
-            title = { Text("选择龙珠星级", fontWeight = FontWeight.Black) },
+            title = { Text("七龙珠重要性等级划分", fontWeight = FontWeight.Black) },
             text = {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    for (star in 1..7) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                    DragonImportanceLevel.entries.reversed().forEach { level ->
+                        val selected = note.starCount == level.stars
+                        val accent = level.accentColor()
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) accent.copy(alpha = 0.22f) else palette.cardSurface,
+                            border = BorderStroke(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) accent else palette.inkBorder.copy(alpha = 0.35f)
+                            ),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (note.starCount == star) palette.gokuOrange.copy(alpha = 0.2f)
-                                    else Color.Transparent
-                                )
+                                .fillMaxWidth()
                                 .clickable {
-                                    onStarCountChange(star)
+                                    onStarCountChange(level.stars)
                                     showStarPicker = false
                                 }
-                                .padding(8.dp)
                         ) {
-                            DragonBallBadge(stars = star, size = 40.dp)
-                            Spacer(Modifier.height(4.dp))
-                            Text("${star}星", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                DragonBallBadge(stars = level.stars, size = 32.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${level.ballName} · ${level.rankTitle} (Lv.${level.stars})",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = level.description,
+                                        fontSize = 11.sp,
+                                        color = palette.mutedText
+                                    )
+                                }
+                            }
                         }
                     }
                 }
