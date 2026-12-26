@@ -1,0 +1,303 @@
+package com.vic.note.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.vic.note.data.KnowledgeGraphEngine
+import com.vic.note.ui.VicNoteUiState
+import com.vic.note.ui.components.DragonBallBadge
+import com.vic.note.ui.components.DragonFighterTheme
+import com.vic.note.ui.components.MangaCard
+import com.vic.note.ui.components.toMediaUri
+import com.vic.note.ui.theme.LocalDragonPalette
+
+/**
+ * Tab 4: Shenron Personalization & Visual Workshop Screen.
+ * Full HD Dragon Ball character wallpaper gallery, custom gallery importer, theme & vault stats.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShenronWorkshopScreen(
+    state: VicNoteUiState,
+    onToggleDarkTheme: () -> Unit,
+    onToggleBackdropEnabled: (Boolean) -> Unit,
+    onToggleAutoRotate: (Boolean) -> Unit,
+    onSelectLockedFighter: (DragonFighterTheme?) -> Unit,
+    onOpacityChange: (Float) -> Unit,
+    onCycleCharacterNow: () -> Unit,
+    onImportWallpapers: (List<Uri>) -> Unit,
+    onRemoveCustomWallpaper: (String) -> Unit
+) {
+    val palette = LocalDragonPalette.current
+    val config = state.backdropConfig
+    val totalMedia = remember(state.notes) { KnowledgeGraphEngine.collectVaultMedia(state.notes).size }
+
+    val pickImagesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) onImportWallpapers(uris)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            DragonBallBadge(stars = 7, size = 34.dp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("神龙工坊 · 个性定制", fontWeight = FontWeight.Black, fontSize = 22.sp)
+                Text("7大高清人物壁纸 · 主题切换 · 本地数据主权", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.dragonGold)
+            }
+        }
+
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // 1. HD Dragon Ball Character Gallery
+            item(key = "hd_gallery") {
+                MangaCard(borderColor = palette.dragonGold, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("高清龙珠人物背景引擎", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            Text(
+                                text = "当前守护：${state.activeFighter.displayName} · ${state.activeFighter.titleTag}",
+                                fontSize = 11.sp,
+                                color = palette.gokuOrange,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Switch(checked = config.enabled, onCheckedChange = onToggleBackdropEnabled)
+                    }
+
+                    if (config.enabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            DragonFighterTheme.entries.forEach { fighter ->
+                                val locked = config.lockedFighterName == fighter.name && !config.autoRotateOnScreenChange
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onSelectLockedFighter(if (locked) null else fighter) }
+                                        .padding(2.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            if (locked) 2.5.dp else 1.2.dp,
+                                            if (locked) palette.dragonGold else palette.inkBorder.copy(alpha = 0.45f)
+                                        )
+                                    ) {
+                                        AsyncImage(
+                                            model = fighter.drawableRes,
+                                            contentDescription = fighter.displayName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(width = 82.dp, height = 116.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = if (locked) "★ ${fighter.displayName}" else fighter.displayName,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (locked) palette.gokuOrange else palette.mutedText
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("切换任意界面自动换不同人物", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("点选上方人物可锁定；再次点击恢复自动轮换", fontSize = 11.sp, color = palette.mutedText)
+                            }
+                            Switch(checked = config.autoRotateOnScreenChange, onCheckedChange = onToggleAutoRotate)
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "背景显影浓度：${(config.opacity * 100).toInt()}%",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onCycleCharacterNow) {
+                                Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("立刻换一位", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Slider(
+                            value = config.opacity,
+                            onValueChange = onOpacityChange,
+                            valueRange = 0.15f..0.88f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = palette.gokuOrange,
+                                activeTrackColor = palette.gokuOrange
+                            )
+                        )
+                    }
+                }
+            }
+
+            // 2. Custom Gallery Wallpaper Importer
+            item(key = "custom_pack") {
+                MangaCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("我的相册龙珠图包（仅存本机）", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text("导入手机相册里的任意龙珠壁纸后，切屏将自动轮换你的私藏大图", fontSize = 11.sp, color = palette.mutedText)
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.gokuOrange.copy(alpha = 0.16f),
+                        border = BorderStroke(1.3.dp, palette.gokuOrange),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { pickImagesLauncher.launch(arrayOf("image/*")) }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(vertical = 11.dp)
+                        ) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = palette.gokuOrange)
+                            Spacer(Modifier.width(6.dp))
+                            Text("从相册导入高清壁纸（支持多选）", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = palette.gokuOrange)
+                        }
+                    }
+
+                    if (config.customWallpaperPaths.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            config.customWallpaperPaths.forEach { path ->
+                                Box(modifier = Modifier.size(68.dp)) {
+                                    AsyncImage(
+                                        model = toMediaUri(path),
+                                        contentDescription = "自定义壁纸",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(68.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                    IconButton(
+                                        onClick = { onRemoveCustomWallpaper(path) },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "移除", tint = Color.White, modifier = Modifier.size(12.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Appearance & Vault Data Ownership Card
+            item(key = "theme_and_data") {
+                MangaCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = if (state.darkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            contentDescription = null,
+                            tint = palette.dragonGold
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (state.darkTheme) "赛亚深空暗黑模式" else "悟道漫画暖纸模式", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            Text("切换日间/夜间护眼高对比配色", fontSize = 11.sp, color = palette.mutedText)
+                        }
+                        Switch(checked = state.darkTheme, onCheckedChange = { onToggleDarkTheme() })
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "胶囊库统计：${state.notes.size} 篇笔记  •  $totalMedia 个多媒体/文件块  •  100% 本地离线存储（支持随时导出标准 .md）",
+                        fontSize = 11.5.sp,
+                        color = palette.mutedText
+                    )
+                }
+            }
+        }
+    }
+}

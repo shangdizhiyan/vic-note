@@ -2,12 +2,16 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.3.0`)
+## Highlights (`v0.5.0`)
 
-### 0. Goku Launcher Icon, Dynamic Character Backdrops & 7-Tier Dragon Ball Importance
-- **Goku Vector Adaptive Icon**: Procedural martial-arts warrior launcher icon with spiky hair, orange/blue gi, four-star emblem, and golden ki aura.
-- **Dynamic Character Backdrop Engine**: Smooth crossfade transitions swap Dragon Ball inspired fighters (**Goku, Vegeta, Piccolo, Gohan, Bulma Capsule Tech, Trunks, Shenron**) on every screen change, with an in-app **Backdrop Studio** to adjust opacity, lock a fighter, or import your own local gallery wallpaper pack (stored privately on device).
-- **7-Tier Dragon Ball Importance Ranking**: From **1-Star (Daily Flash)** up to **7-Star (Shenron Ultimate)**, with one-tap importance sorting (7→1) and star filtering.
+### 0. Clean 4-Tab Dragon Ball Architecture & Hoi-Poi Capsule Launcher
+- **4 Dedicated Tabs (Each Paired with Its Own HD Dragon Ball Character Backdrop)**:
+  - **Capsules (Home)**: Ultra-clean reading feed with Scouter Power Level header, 3 quick pills, long-press actions, and breathing room for HD character wallpapers.
+  - **Radar (Discovery)**: Dragon Radar search + 7-Star Importance Matrix + **Universal Media File Vault** (browse all images, audio, video, text files, attachments, and links across every note) + Tag Cloud.
+  - **Training (Review)**: Scouter Power Level (`OVER 9000!` easter egg), 28-day activity heatmap, Daily Training Journal, Random Memory Review, and Template Library.
+  - **Shenron (Workshop)**: Full HD 7-character wallpaper gallery, custom gallery importer, opacity slider, light/dark themes, and local storage stats.
+- **4-Star Dragon Ball `+` Launcher Sheet**: One tap opens Flomo-style instant flash capture plus Blank / Daily / File / URL / Pro Template shortcuts.
+- **Goku HD App Icon & 7-Tier Dragon Ball Importance Ranking**: Standard HD anime Goku icon + 1-Star to 7-Star importance levels with multi-hop `[[WikiLink]]` back-stack navigation.
 
 ### 1. Universal Multimodal File Capsules
 Freely mix **11 block types** inside any single note:

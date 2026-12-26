@@ -189,11 +189,13 @@ fun MangaCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     containerColor: Color? = null,
+    borderColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalDragonPalette.current
     val shape = RoundedCornerShape(16.dp)
     val bg = containerColor ?: palette.cardSurface.copy(alpha = if (palette.isDark) 0.78f else 0.84f)
+    val stroke = borderColor ?: palette.inkBorder
 
     Box(modifier = modifier) {
         // Hard comic offset shadow layer
@@ -207,7 +209,7 @@ fun MangaCard(
         Surface(
             shape = shape,
             color = bg,
-            border = BorderStroke(1.6.dp, palette.inkBorder),
+            border = BorderStroke(if (borderColor != null) 2.dp else 1.5.dp, stroke),
             modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
         ) {
             Column(

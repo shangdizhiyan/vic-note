@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VideoFile
@@ -63,6 +64,8 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -155,6 +158,7 @@ fun NoteEditorScreen(
     val currentLevel = remember(note.starCount) { DragonImportanceLevel.fromStars(note.starCount) }
 
     var showStarPicker by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var showTagDialog by remember { mutableStateOf(false) }
     var showWebDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -208,29 +212,47 @@ fun NoteEditorScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenBackdropStudio) {
-                        Icon(
-                            imageVector = Icons.Default.Wallpaper,
-                            contentDescription = "背景人物工坊",
-                            tint = palette.gokuOrange
-                        )
-                    }
-                    IconButton(onClick = onExportMarkdown) {
-                        Icon(
-                            imageVector = Icons.Default.IosShare,
-                            contentDescription = "导出 Markdown",
-                            tint = palette.radarGreen
-                        )
-                    }
-                    IconButton(onClick = onTogglePin) {
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = "置顶",
-                            tint = if (note.pinned) palette.gokuOrange else Color.White.copy(alpha = 0.75f)
-                        )
-                    }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "删除")
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作", tint = Color.White)
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (note.pinned) "取消置顶" else "置顶胶囊", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.gokuOrange) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onTogglePin()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("导出标准 Markdown (.md)", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, tint = palette.radarGreen) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onExportMarkdown()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("龙珠人物背景工坊", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.Wallpaper, contentDescription = null, tint = palette.dragonGold) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenBackdropStudio()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("销毁这颗胶囊", color = palette.starRed, fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.starRed) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showDeleteConfirm = true
+                                }
+                            )
+                        }
                     }
                 }
             )

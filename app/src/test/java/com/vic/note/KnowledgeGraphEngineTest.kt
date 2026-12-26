@@ -59,4 +59,23 @@ class KnowledgeGraphEngineTest {
         assertTrue(md.contains("> [!NOTE] 目标与验收标准"))
         assertTrue(md.contains("```bash"))
     }
+
+    @Test
+    fun powerLevelAndVaultMediaAggregation_workCorrectly() {
+        val n1 = CapsuleNote(
+            id = "a",
+            title = "素材集",
+            starCount = 6,
+            tags = listOf("龙珠", "素材"),
+            blocks = listOf(
+                NoteBlock(type = BlockType.IMAGE, displayName = "goku.jpg", uri = "content://1"),
+                NoteBlock(type = BlockType.VIDEO, displayName = "fight.mp4", uri = "content://2"),
+                NoteBlock(type = BlockType.TEXT, text = "战斗力测试")
+            )
+        )
+        assertTrue(KnowledgeGraphEngine.calculatePowerLevel(listOf(n1)) > 500)
+        assertEquals(2, KnowledgeGraphEngine.collectVaultMedia(listOf(n1)).size)
+        assertEquals(1, KnowledgeGraphEngine.collectVaultMedia(listOf(n1), com.vic.note.data.VaultMediaCategory.VIDEO).size)
+        assertEquals(2, KnowledgeGraphEngine.collectAllTagsWithCount(listOf(n1)).size)
+    }
 }

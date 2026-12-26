@@ -14,6 +14,22 @@ data class DayActivity(
     val count: Int
 )
 
+data class VaultMediaItem(
+    val noteId: String,
+    val noteTitle: String,
+    val noteStarCount: Int,
+    val block: NoteBlock
+)
+
+enum class VaultMediaCategory(val label: String, val blockType: BlockType) {
+    IMAGE("图片", BlockType.IMAGE),
+    AUDIO("音频", BlockType.AUDIO),
+    VIDEO("视频", BlockType.VIDEO),
+    TEXT_FILE("文本文件", BlockType.LOCAL_TEXT_FILE),
+    ATTACHMENT("附件", BlockType.LOCAL_FILE),
+    WEB("网络链接", BlockType.WEB_RESOURCE)
+}
+
 enum class NoteTemplateType(val label: String, val subtitle: String, val defaultStars: Int) {
     BLANK("空白胶囊", "纯自由多模态画布", 4),
     DAILY("每日修炼日志", "Obsidian + Flomo 风格日报", 5),
@@ -185,6 +201,53 @@ object KnowledgeGraphEngine {
                 )
             )
         }
+    }
+
+    fun calculatePowerLevel(notes: List<CapsuleNote>): Int {
+        var power = 0
+        notes.forEach { note ->
+            power += 120 + note.starCount * 60
+            note.blocks.forEach { block ->
+                power += 45 + (block.text.length / 6).coerceAtMost(400)
+                if (block.type == BlockType.CHECKLIST) {
+                    power += block.checklistItems.count { it.checked } * 35
+                }
+                if (block.isCachedLocally()) power += 50
+            }
+        }
+        return power
+    }
+
+    fun collectVaultMedia(notes: List<CapsuleNote>, category: VaultMediaCategory? = null): List<VaultMediaItem> {
+        val allowed = if (category != null) setOf(category.blockType) else VaultMediaCategory.entries.map { it.blockType }.toSet()
+        val out = ArrayList<VaultMediaItem>()
+        notes.forEach { note ->
+            note.blocks.forEach { block ->
+                if (block.type in allowed) {
+                    out.add(
+                        VaultMediaItem(
+                            noteId = note.id,
+                            noteTitle = note.title.ifBlank { "未命名胶囊" },
+                            noteStarCount = note.starCount,
+                            block = block
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun collectAllTagsWithCount(notes: List<CapsuleNote>): List<Pair<String, Int>> {
+        val counts = LinkedHashMap<String, Int>()
+        notes.forEach { note ->
+            note.tags.forEach { tag ->
+                counts[tag] = (counts[tag] ?: 0) + 1
+            }
+        }
+        return counts.entries
+            .sortedByDescending { it.value }
+            .map { it.key to it.value }
     }
 
     fun exportNoteAsMarkdown(note: CapsuleNote): String {
