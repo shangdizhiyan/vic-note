@@ -75,6 +75,7 @@ import com.vic.note.data.ReminderScheduler
 import com.vic.note.ui.MainTab
 import com.vic.note.ui.PinPromptPurpose
 import com.vic.note.ui.VicNoteViewModel
+import com.vic.note.ui.components.AiAssistantSheet
 import com.vic.note.ui.components.BackdropStudioDialog
 import com.vic.note.ui.components.CapsuleLauncherSheet
 import com.vic.note.ui.components.DragonBallBadge
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
             var showBackdropStudio by remember { mutableStateOf(false) }
             var showCapsuleLauncher by remember { mutableStateOf(false) }
             var showTrashBin by remember { mutableStateOf(false) }
+            var showAiAssistant by remember { mutableStateOf(false) }
 
             val notifPermLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
@@ -210,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                 onTogglePin = { vm.togglePin(activeNote.id) },
                                 onDuplicateNote = vm::duplicateActiveNote,
                                 onOpenExportCenter = { vm.requestExportNote(activeNote.id) },
+                                onOpenAiAssistant = { showAiAssistant = true },
                                 onGeneratePanoramicMindMap = vm::generatePanoramicMindMapForActiveNote,
                                 onDeleteNote = { vm.requestMoveNoteToTrash(activeNote.id) },
                                 onAddTag = vm::addTagToActive,
@@ -325,7 +328,9 @@ class MainActivity : ComponentActivity() {
                                                 onExportFullVault = vm::exportFullVaultBackup,
                                                 onRestoreFullVault = vm::restoreFullVaultBackup,
                                                 onOpenTrashBin = { showTrashBin = true },
-                                                onRequestChangePin = vm::requestChangePin
+                                                onRequestChangePin = vm::requestChangePin,
+                                                onSaveDeepSeekConfig = vm::saveDeepSeekConfig,
+                                                onTestDeepSeekConnection = vm::testDeepSeekConnection
                                             )
                                         }
                                     }
@@ -367,6 +372,23 @@ class MainActivity : ComponentActivity() {
                             onDeletePermanently = vm::permanentlyDeleteNote,
                             onEmptyTrash = vm::emptyTrash,
                             onDismiss = { showTrashBin = false }
+                        )
+                    }
+
+                    if (showAiAssistant && state.activeNote != null) {
+                        AiAssistantSheet(
+                            config = state.deepSeekConfig,
+                            isLoading = state.aiLoading,
+                            latestReply = state.aiLatestReply,
+                            errorMessage = state.aiErrorMessage,
+                            onSaveConfig = vm::saveDeepSeekConfig,
+                            onTestConnection = vm::testDeepSeekConnection,
+                            onRunPrompt = vm::runDeepSeekOnActiveNote,
+                            onInsertAsText = vm::insertAiTextAsBlock,
+                            onInsertAsCallout = vm::insertAiTextAsCallout,
+                            onInsertAsMindMap = vm::insertAiTextAsMindMap,
+                            onInsertAsChecklist = vm::insertAiTextAsChecklist,
+                            onDismiss = { showAiAssistant = false }
                         )
                     }
 

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
@@ -155,6 +156,7 @@ fun NoteEditorScreen(
     onTogglePin: () -> Unit,
     onDuplicateNote: () -> Unit,
     onOpenExportCenter: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     onGeneratePanoramicMindMap: () -> Unit,
     onDeleteNote: () -> Unit,
     onAddTag: (String) -> Unit,
@@ -247,6 +249,16 @@ fun NoteEditorScreen(
                         }
                     },
                     actions = {
+                        // DeepSeek AI Assistant Trigger
+                        IconButton(onClick = onOpenAiAssistant) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "DeepSeek AI 助手",
+                                tint = palette.gokuOrange,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
                         // Refined minimalist Save Status Pill
                         Surface(
                             shape = RoundedCornerShape(50),

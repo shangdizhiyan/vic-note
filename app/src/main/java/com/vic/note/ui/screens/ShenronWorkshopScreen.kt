@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
@@ -39,8 +40,12 @@ import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -48,16 +53,24 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.vic.note.data.DeepSeekAiLogic
+import com.vic.note.data.DeepSeekConfig
+import com.vic.note.data.DeepSeekPresetModel
 import com.vic.note.data.KnowledgeGraphEngine
 import com.vic.note.data.MediaClassifier
 import com.vic.note.data.MemoryProfile
@@ -92,7 +105,9 @@ fun ShenronWorkshopScreen(
     onExportFullVault: (Uri) -> Unit,
     onRestoreFullVault: (Uri) -> Unit,
     onOpenTrashBin: () -> Unit,
-    onRequestChangePin: () -> Unit
+    onRequestChangePin: () -> Unit,
+    onSaveDeepSeekConfig: (DeepSeekConfig) -> Unit,
+    onTestDeepSeekConnection: (DeepSeekConfig) -> Unit
 ) {
     val palette = LocalDragonPalette.current
     val config = state.backdropConfig
@@ -140,6 +155,184 @@ fun ShenronWorkshopScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            // 0. DeepSeek AI Assistant Configuration Card
+            item(key = "deepseek_ai_config") {
+                val aiCfg = state.deepSeekConfig
+                var apiKeyInput by remember(aiCfg.apiKey) { mutableStateOf(aiCfg.apiKey) }
+                var baseUrlInput by remember(aiCfg.baseUrl) { mutableStateOf(aiCfg.baseUrl) }
+                var modelInput by remember(aiCfg.model) { mutableStateOf(aiCfg.model) }
+                var showPlainKey by remember { mutableStateOf(false) }
+
+                MangaCard(borderColor = palette.gokuOrange, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = palette.gokuOrange)
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("DeepSeek AI 助手配置", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                text = if (aiCfg.isConfigured) {
+                                    "已就绪 · ${aiCfg.model} · Key ${DeepSeekAiLogic.maskApiKey(aiCfg.apiKey)}"
+                                } else {
+                                    "配置后可在任意笔记右上角点 ✨ 总结/润色/生成思维导图"
+                                },
+                                fontSize = 11.5.sp,
+                                color = if (aiCfg.isConfigured) palette.radarGreen else palette.mutedText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = apiKeyInput,
+                        onValueChange = { apiKeyInput = it },
+                        singleLine = true,
+                        label = { Text("DeepSeek API Key（仅存本机私有沙盒）", fontSize = 12.sp) },
+                        placeholder = { Text("sk-...", fontSize = 12.sp) },
+                        visualTransformation = if (showPlainKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPlainKey = !showPlainKey }) {
+                                Icon(
+                                    if (showPlainKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "显示/隐藏"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+                    Text("选择模型：", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        DeepSeekPresetModel.entries.forEach { preset ->
+                            val selected = modelInput == preset.id
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) palette.gokuOrange.copy(alpha = 0.16f) else palette.paperBackground,
+                                border = BorderStroke(
+                                    if (selected) 1.1.dp else 0.7.dp,
+                                    if (selected) palette.gokuOrange else palette.inkBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { modelInput = preset.id }
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = preset.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) palette.gokuOrange else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = preset.subtitle,
+                                        fontSize = 10.sp,
+                                        color = palette.mutedText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = modelInput,
+                        onValueChange = { modelInput = it },
+                        singleLine = true,
+                        label = { Text("模型名称（可自定义）", fontSize = 12.sp) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = baseUrlInput,
+                        onValueChange = { baseUrlInput = it },
+                        singleLine = true,
+                        label = { Text("API Base URL（默认官方，支持中转兼容地址）", fontSize = 12.sp) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (!state.aiTestStatus.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = state.aiTestStatus,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (state.aiTestStatus.startsWith("✅")) palette.radarGreen else palette.starRed
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.paperBackground,
+                            border = BorderStroke(0.8.dp, palette.inkBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(enabled = !state.aiLoading) {
+                                    val cfg = aiCfg.copy(
+                                        apiKey = apiKeyInput.trim(),
+                                        baseUrl = baseUrlInput.trim().ifBlank { "https://api.deepseek.com" },
+                                        model = modelInput.trim().ifBlank { "deepseek-chat" }
+                                    )
+                                    onSaveDeepSeekConfig(cfg)
+                                    onTestDeepSeekConnection(cfg)
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = if (state.aiLoading) "检测中..." else "测试 API 连通",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.gokuOrange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    val cfg = aiCfg.copy(
+                                        apiKey = apiKeyInput.trim(),
+                                        baseUrl = baseUrlInput.trim().ifBlank { "https://api.deepseek.com" },
+                                        model = modelInput.trim().ifBlank { "deepseek-chat" }
+                                    )
+                                    onSaveDeepSeekConfig(cfg)
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "保存 DeepSeek 配置",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1. HD Dragon Ball Character Gallery
             item(key = "hd_gallery") {
                 MangaCard(borderColor = palette.dragonGold, modifier = Modifier.fillMaxWidth()) {

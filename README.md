@@ -2,9 +2,13 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.9.0`)
+## Highlights (`v1.0.0`)
 
-### Minimalist Fine-Paper UI Redesign (`v0.9.0` New!)
+### DeepSeek AI Writing Copilot (`v1.0.0` New!)
+- **Private Local DeepSeek API Configuration**: Configure your own DeepSeek API Key (`deepseek-chat` V3 / `deepseek-reasoner` R1 / custom model & OpenAI-compatible Base URL) inside **Workshop → DeepSeek AI** or directly in the editor sheet, stored strictly in Android private sandbox (never uploaded or bundled into backup ZIPs) with live latency **Test Connection**.
+- **In-Editor AI Copilot (`✨`)**: 6 one-tap actions (`Summarize / Polish / Continue Writing / Generate MindMap / Extract Checklist / Translate EN`) + free-form Q&A grounded in your entire note context, with collapsible DeepSeek-R1 reasoning chain and 1-tap conversion directly into **Text**, **Callout**, **Interactive MindMap**, or **Checklist** blocks.
+
+### Minimalist Fine-Paper UI Redesign (`v0.9.0`)
 - **Craft / Apple Notes / Flomo Inspired Fine-Paper System**: Warm ivory paper canvas (`#FAF8F4`) & deep obsidian dark canvas (`#111317`), whisper-thin `0.7dp` hairline borders, soft elevation, Morandi pastel note papers, and restrained typography hierarchy.
 - **Immersive Edge-to-Edge & Floating Pill Dock**: True transparent edge-to-edge status/navigation bars adapting to Light/Dark mode, floating capsule bottom dock, minimalist `+` button, and smooth `AnimatedContent` transitions across tabs & editor.
 - **Distraction-Free Paper Editor**: Replaced heavy dark header bar with a seamless paper-matched top bar; plain text blocks shed outer chrome for calm long-form writing; ambient wallpaper softly veiled top/bottom (with 1-tap Pure Paper toggle).

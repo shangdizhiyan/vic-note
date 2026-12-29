@@ -8,6 +8,11 @@ import com.vic.note.data.BackdropConfig
 import com.vic.note.data.BackdropStore
 import com.vic.note.data.CapsuleRepository
 import com.vic.note.data.DayActivity
+import com.vic.note.data.DeepSeekAiClient
+import com.vic.note.data.DeepSeekAiLogic
+import com.vic.note.data.DeepSeekConfig
+import com.vic.note.data.DeepSeekReply
+import com.vic.note.data.DeepSeekSettingsStore
 import com.vic.note.data.EasyNotesPrefs
 import com.vic.note.data.EasyNotesStore
 import com.vic.note.data.ExportFormat
@@ -87,6 +92,11 @@ data class VicNoteUiState(
     val backdropConfig: BackdropConfig = BackdropConfig(),
     val storageSettings: StorageSettings = StorageSettings(),
     val storageMetrics: StorageMetrics = StorageMetrics(),
+    val deepSeekConfig: DeepSeekConfig = DeepSeekConfig(),
+    val aiLoading: Boolean = false,
+    val aiLatestReply: DeepSeekReply? = null,
+    val aiErrorMessage: String? = null,
+    val aiTestStatus: String? = null,
     val hasUnsavedChanges: Boolean = false,
     val screenTransitionIndex: Int = 0,
     val busyMessage: String? = null,
@@ -205,6 +215,8 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     private val backdropStore = BackdropStore(application.applicationContext)
     private val storageStore = StorageSettingsStore(application.applicationContext)
     private val easyStore = EasyNotesStore(application.applicationContext)
+    private val deepSeekStore = DeepSeekSettingsStore(application.applicationContext)
+    private val deepSeekClient = DeepSeekAiClient()
     private val exportEngine = NoteExportEngine(application.applicationContext)
     private val backupEngine = VaultBackupEngine(application.applicationContext)
     private val pendingSaveJobs = ConcurrentHashMap<String, Job>()
@@ -218,6 +230,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             val loadedBackdrop = backdropStore.load()
             val loadedStorage = storageStore.load()
             val loadedEasy = easyStore.load()
+            val loadedDeepSeek = deepSeekStore.load()
             val metrics = storageStore.measureMetrics()
             val restoredSort = runCatching { NoteSortMode.valueOf(loadedEasy.sortModeName) }
                 .getOrDefault(NoteSortMode.UPDATED_DESC)
@@ -230,6 +243,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                     backdropConfig = loadedBackdrop,
                     storageSettings = loadedStorage,
                     easyPrefs = loadedEasy,
+                    deepSeekConfig = loadedDeepSeek,
                     darkTheme = loadedEasy.darkTheme,
                     sortMode = restoredSort,
                     storageMetrics = metrics
@@ -461,6 +475,113 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+    }
+
+    fun saveDeepSeekConfig(config: DeepSeekConfig) {
+        _uiState.update {
+            it.copy(
+                deepSeekConfig = config,
+                aiErrorMessage = null,
+                toastMessage = if (config.isConfigured) "✅ DeepSeek API 配置已保存到本机" else "已清空 DeepSeek API Key"
+            )
+        }
+        viewModelScope.launch { deepSeekStore.save(config) }
+    }
+
+    fun testDeepSeekConnection(config: DeepSeekConfig) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(aiLoading = true, aiTestStatus = null, aiErrorMessage = null) }
+            val res = deepSeekClient.testConnection(config)
+            res.onSuccess { reply ->
+                val status = "✅ 连通成功！模型 ${reply.modelUsed} 响应耗时 ${reply.elapsedMs}ms"
+                _uiState.update {
+                    it.copy(
+                        aiLoading = false,
+                        aiTestStatus = status,
+                        toastMessage = status
+                    )
+                }
+            }.onFailure { err ->
+                val msg = "❌ 连接失败：${err.localizedMessage ?: "请检查网络或 API Key"}"
+                _uiState.update {
+                    it.copy(
+                        aiLoading = false,
+                        aiTestStatus = msg,
+                        aiErrorMessage = msg
+                    )
+                }
+            }
+        }
+    }
+
+    fun runDeepSeekOnActiveNote(instruction: String) {
+        val note = _uiState.value.activeNote ?: return
+        val cfg = _uiState.value.deepSeekConfig
+        viewModelScope.launch {
+            _uiState.update { it.copy(aiLoading = true, aiErrorMessage = null) }
+            val res = deepSeekClient.askWithNoteContext(cfg, note, instruction)
+            res.onSuccess { reply ->
+                _uiState.update {
+                    it.copy(
+                        aiLoading = false,
+                        aiLatestReply = reply,
+                        aiErrorMessage = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        aiLoading = false,
+                        aiErrorMessage = err.localizedMessage ?: "DeepSeek 请求失败"
+                    )
+                }
+            }
+        }
+    }
+
+    fun insertAiTextAsBlock(content: String) {
+        appendBlock(NoteBlock(type = BlockType.TEXT, text = content.trim()))
+        _uiState.update { it.copy(toastMessage = "✨ 已将 DeepSeek 回复插入正文块") }
+    }
+
+    fun insertAiTextAsCallout(content: String) {
+        appendBlock(
+            NoteBlock(
+                type = BlockType.CALLOUT,
+                displayName = "DeepSeek AI 提炼",
+                text = content.trim()
+            )
+        )
+        _uiState.update { it.copy(toastMessage = "✨ 已将 DeepSeek 提炼插入高亮块") }
+    }
+
+    fun insertAiTextAsMindMap(content: String) {
+        val title = _uiState.value.activeNote?.title.orEmpty().ifBlank { "DeepSeek 脑图" }
+        val root = DeepSeekAiLogic.extractMindMapRoot(title, content)
+        appendBlock(
+            NoteBlock(
+                type = BlockType.MINDMAP,
+                displayName = root.label,
+                mindMapRoot = root
+            )
+        )
+        _uiState.update { it.copy(toastMessage = "🧠 已将 DeepSeek 大纲转为可编辑思维导图！") }
+    }
+
+    fun insertAiTextAsChecklist(content: String) {
+        val items = DeepSeekAiLogic.extractChecklistItems(content)
+        appendBlock(
+            NoteBlock(
+                type = BlockType.CHECKLIST,
+                displayName = "DeepSeek 提取待办",
+                checklistItems = items
+            )
+        )
+        _uiState.update { it.copy(toastMessage = "✅ 已将 DeepSeek 行动项转为待办清单（${items.size} 条）") }
+    }
+
+    fun clearAiSessionState() {
+        _uiState.update { it.copy(aiLatestReply = null, aiErrorMessage = null) }
     }
 
     fun refreshStorageMetrics() {
@@ -1021,6 +1142,8 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 activeNoteId = noteId,
                 noteBackStack = nextStack,
                 hasUnsavedChanges = false,
+                aiLatestReply = null,
+                aiErrorMessage = null,
                 screenTransitionIndex = state.screenTransitionIndex + 1
             )
         }
@@ -1035,12 +1158,16 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                     activeNoteId = prevId,
                     noteBackStack = state.noteBackStack.dropLast(1),
                     hasUnsavedChanges = false,
+                    aiLatestReply = null,
+                    aiErrorMessage = null,
                     screenTransitionIndex = state.screenTransitionIndex + 1
                 )
             } else {
                 state.copy(
                     activeNoteId = null,
                     hasUnsavedChanges = false,
+                    aiLatestReply = null,
+                    aiErrorMessage = null,
                     screenTransitionIndex = state.screenTransitionIndex + 1
                 )
             }
