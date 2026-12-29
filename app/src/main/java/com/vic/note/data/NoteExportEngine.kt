@@ -516,79 +516,19 @@ class NoteExportEngine(private val context: Context) {
     }
 
     private fun drawMindMapOnPdfCanvas(canvas: Canvas, root: MindMapNode, bounds: RectF) {
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F7F3EA") }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#142850")
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-        }
-        canvas.drawRoundRect(bounds, 10f, 10f, bgPaint)
-        canvas.drawRoundRect(bounds, 10f, 10f, borderPaint)
-
-        val layout = MindMapEngine.computeLayout(root)
-        val pad = 14f
-        val availW = bounds.width() - pad * 2
-        val availH = bounds.height() - pad * 2
-        val scale = minOf(availW / layout.totalWidth.coerceAtLeast(1f), availH / layout.totalHeight.coerceAtLeast(1f), 1f)
-
-        val byId = layout.nodes.associateBy { it.node.id }
-        val branchColors = intArrayOf(
-            Color.parseColor("#FF6B00"),
-            Color.parseColor("#1D4ED8"),
-            Color.parseColor("#00A86B"),
-            Color.parseColor("#D97706"),
-            Color.parseColor("#7C3AED"),
-            Color.parseColor("#0096C7"),
-            Color.parseColor("#D91E18")
+        MindMapExporter.drawXMindOnCanvas(
+            canvas = canvas,
+            root = root,
+            bounds = bounds,
+            darkMode = false,
+            drawWatermark = false
         )
-
-        canvas.save()
-        canvas.translate(bounds.left + pad, bounds.top + pad + (availH - layout.totalHeight * scale) / 2f)
-        canvas.scale(scale, scale)
-
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D6CFC5")
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 1f
         }
-        layout.nodes.forEach { item ->
-            val parent = item.parentId?.let { byId[it] } ?: return@forEach
-            val sx = parent.x + parent.width
-            val sy = parent.y
-            val ex = item.x
-            val ey = item.y
-            val midX = (sx + ex) / 2f
-            linePaint.color = branchColors[item.node.colorIndex % branchColors.size]
-            val p = Path().apply {
-                moveTo(sx, sy)
-                cubicTo(midX, sy, midX, ey, ex, ey)
-            }
-            canvas.drawPath(p, linePaint)
-        }
-
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val nodeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 18f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-
-        layout.nodes.forEach { item ->
-            val accent = branchColors[item.node.colorIndex % branchColors.size]
-            val rect = RectF(item.x, item.y - item.height / 2f, item.x + item.width, item.y + item.height / 2f)
-            fillPaint.color = if (item.depth == 0) accent else Color.WHITE
-            nodeBorder.color = accent
-            canvas.drawRoundRect(rect, 14f, 14f, fillPaint)
-            canvas.drawRoundRect(rect, 14f, 14f, nodeBorder)
-
-            textPaint.color = if (item.depth == 0) Color.WHITE else Color.parseColor("#181B24")
-            val label = item.node.label.take(14)
-            canvas.drawText(label, rect.left + 14f, rect.centerY() + 6f, textPaint)
-        }
-
-        canvas.restore()
+        canvas.drawRoundRect(bounds, 12f, 12f, borderPaint)
     }
 
     private fun loadScaledBitmap(source: String, maxWidth: Int, maxHeight: Int): Bitmap? {

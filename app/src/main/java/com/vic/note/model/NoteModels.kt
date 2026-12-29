@@ -33,6 +33,9 @@ data class MindMapNode(
     val label: String = "中心主题",
     val colorIndex: Int = 0,
     val collapsed: Boolean = false,
+    val badge: String = "",
+    val layoutType: String = "LOGIC_RIGHT",
+    val themeId: String = "RAINBOW",
     val children: List<MindMapNode> = emptyList()
 )
 

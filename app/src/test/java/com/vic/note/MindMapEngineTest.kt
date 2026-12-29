@@ -1,10 +1,14 @@
 package com.vic.note
 
 import com.vic.note.data.MindMapEngine
+import com.vic.note.data.MindMapLayoutType
+import com.vic.note.data.MindMapTheme
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
+import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +76,55 @@ class MindMapEngineTest {
         assertTrue(map.children.size >= 3)
         val layout = MindMapEngine.computeLayout(map)
         assertTrue(layout.totalWidth > 200f && layout.totalHeight > 120f)
+    }
+
+    @Test
+    fun allFourXMindLayouts_positionEveryNodeCleanly() {
+        val base = MindMapEngine.createDefaultRoot("产品增长战略")
+        val expectedCount = MindMapEngine.countNodes(base)
+
+        MindMapLayoutType.entries.forEach { layoutType ->
+            val configured = MindMapEngine.setLayoutType(base, layoutType)
+            val result = MindMapEngine.computeLayout(configured)
+            assertEquals(expectedCount, result.nodes.size)
+            assertEquals(layoutType, result.layoutType)
+            assertTrue(result.totalWidth > 180f)
+            assertTrue(result.totalHeight > 120f)
+        }
+
+        // Balanced XMind layout must distribute primary branches to both right (+1) and left (-1) sides
+        val balanced = MindMapEngine.computeLayout(MindMapEngine.setLayoutType(base, MindMapLayoutType.MIND_BALANCED))
+        val depth1Sides = balanced.nodes.filter { it.depth == 1 }.map { it.side }.toSet()
+        assertTrue(depth1Sides.contains(1) && depth1Sides.contains(-1))
+    }
+
+    @Test
+    fun xmindOperations_addSiblingReorderBadgeAndWrapWork() {
+        var root = MindMapEngine.createDefaultRoot("中心")
+        val firstId = root.children[0].id
+        val (afterSibling, newId) = MindMapEngine.addSibling(root, firstId, "紧跟其后的同级分支")
+        root = afterSibling
+        assertEquals(newId, root.children[1].id)
+
+        // Move newly added sibling up to index 0
+        root = MindMapEngine.moveNodeOrder(root, newId, -1)
+        assertEquals(newId, root.children[0].id)
+
+        // Set XMind marker badge & theme
+        root = MindMapEngine.setBadge(root, newId, "🔥")
+        root = MindMapEngine.setTheme(root, MindMapTheme.BUSINESS_BLUE)
+        assertEquals("🔥", root.children[0].badge)
+        assertEquals(MindMapTheme.BUSINESS_BLUE.name, root.themeId)
+
+        // Long CJK label wraps cleanly into multiple mobile-friendly lines
+        val lines = MindMapEngine.wrapLabel("这是一段非常长的中文思维导图节点文字用于验证手机屏幕自动换行效果", "⭐", depth = 2)
+        assertTrue(lines.size in 2..3)
+        assertTrue(MindMapEngine.countDescendants(root) >= 6)
+
+        // Legacy JSON without badge/layoutType/themeId deserializes safely
+        val legacy = Json { ignoreUnknownKeys = true }.decodeFromString<MindMapNode>("""{"id":"r1","label":"旧导图"}""")
+        assertEquals("LOGIC_RIGHT", legacy.layoutType)
+        assertEquals("RAINBOW", legacy.themeId)
+        assertEquals("", legacy.badge)
     }
 }

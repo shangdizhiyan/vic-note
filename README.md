@@ -2,9 +2,15 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v1.1.0`)
+## Highlights (`v1.2.0`)
 
-### DeepSeek-Flash Multimodal AI Copilot (`v1.1.0` New!)
+### XMind-Class Mobile MindMap Engine (`v1.2.0` New!)
+- **4 Professional XMind Structures**: One-tap switch between **Right Logic Chart** (mobile portrait default), **Balanced Mind Map** (left-right radiation), **Top-Down Org Chart** (orthogonal tree), and **Left Logic Chart**, paired with **4 curated themes** (`Classic Rainbow / Paper Ink / Business Blue / Warm Amber`).
+- **3-Tier XMind Visual Hierarchy**: Bold central topic pill, primary branch cards with tapered organic curves, and ultra-clean **XMind Underline-Style** sub-nodes with automatic multi-line CJK/English wrapping — maximizing clarity on 6-inch mobile screens.
+- **Phone-First Dual Mode (`Map ⇄ Outline`) & Thumb Dock**: Toggle between interactive canvas and rapid mobile outline editor in one tap; auto Fit-to-Screen framing, padded finger hit targets, interactive collapse count badges, `+ Sibling`, reorder, and XMind markers (`🔥 ⭐ ✅ ⚠️ 💡 ① ② ③`).
+- **2.4x Ultra-HD PNG Export & Upgraded Vector PDF**: Share crisp high-resolution MindMap images independently of phone screen size, with unified XMind rendering inside exported note PDFs.
+
+### DeepSeek-Flash Multimodal AI Copilot (`v1.1.0`)
 - **Native Text + Image + Hand-Drawing Vision (`deepseek-flash`)**: Default upgraded to `deepseek-flash` (V4.1-Flash, 1M context) with native `image_url` multimodal support — automatically compresses local images and renders hand-drawn sketches into JPEG Base64 (up to 6 visuals per request) with a 1-tap toggle pill, plus auto-routing when images are attached.
 - **Private Local DeepSeek API Configuration**: Configure your own DeepSeek API Key (`deepseek-flash` / `deepseek-chat` / `deepseek-reasoner` / custom model & Base URL) inside **Workshop → DeepSeek AI** or directly in the editor sheet, stored strictly in Android private sandbox (never uploaded or bundled into backup ZIPs) with live latency **Test Connection**.
 - **In-Editor AI Copilot (`✨`)**: 7 one-tap actions (`Summarize / OCR & Analyze Images / Polish / Continue Writing / Generate MindMap / Extract Checklist / Translate EN`) + free-form Q&A grounded in your note's text & images, with collapsible R1 reasoning chain and 1-tap insertion as **Text**, **Callout**, **Interactive MindMap**, or **Checklist** blocks.
