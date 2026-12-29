@@ -10,6 +10,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.vic.note.MainActivity
 import com.vic.note.R
+import com.vic.note.model.CapsuleNote
 
 object ReminderScheduler {
 
@@ -58,6 +59,18 @@ object ReminderScheduler {
         )
         runCatching { alarmManager.cancel(pending) }
     }
+
+    fun rescheduleActiveReminders(context: Context, notes: List<CapsuleNote>, nowMillis: Long = System.currentTimeMillis()): Int {
+        var count = 0
+        notes.forEach { note ->
+            val rem = note.reminderAtMillis
+            if (!note.isTrashed && rem != null && rem > nowMillis) {
+                schedule(context, note.id, note.title, rem)
+                count++
+            }
+        }
+        return count
+    }
 }
 
 class ReminderReceiver : BroadcastReceiver() {
@@ -78,7 +91,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_dragon_ball)
             .setContentTitle("🐉 Vic Note 胶囊提醒")
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -88,5 +101,25 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         runCatching { manager.notify(noteId.hashCode(), notification) }
+    }
+}
+
+/**
+ * Restores pending AlarmManager note reminders after device reboot or app update.
+ */
+class BootReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val pendingResult = goAsync()
+        Thread {
+            try {
+                val repo = CapsuleRepository(context.applicationContext)
+                val notes = repo.loadAllNotesBlocking()
+                ReminderScheduler.rescheduleActiveReminders(context.applicationContext, notes)
+            } finally {
+                pendingResult.finish()
+            }
+        }.start()
     }
 }

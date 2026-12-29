@@ -82,7 +82,11 @@ data class CapsuleNote(
     val reminderAtMillis: Long? = null,
     val tags: List<String> = emptyList(),
     val pinned: Boolean = false,
+    val trashedAtMillis: Long? = null,
     val blocks: List<NoteBlock> = listOf(NoteBlock(type = BlockType.TEXT)),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
-)
+) {
+    val isTrashed: Boolean
+        get() = trashedAtMillis != null
+}

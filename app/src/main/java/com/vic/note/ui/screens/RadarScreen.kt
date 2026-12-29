@@ -94,13 +94,13 @@ fun RadarScreen(
 
     val mediaCounts = remember(state.notes) {
         VaultMediaCategory.entries.associateWith { cat ->
-            KnowledgeGraphEngine.collectVaultMedia(state.notes, cat).size
+            KnowledgeGraphEngine.collectVaultMedia(state.activeNotes, cat, includeLocked = false).size
         }
     }
 
     val starCounts = remember(state.notes) {
         DragonImportanceLevel.entries.associateWith { lvl ->
-            state.notes.count { it.starCount == lvl.stars }
+            state.activeNotes.count { it.starCount == lvl.stars }
         }
     }
 

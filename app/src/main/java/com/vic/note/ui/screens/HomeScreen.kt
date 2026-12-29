@@ -79,6 +79,7 @@ fun HomeScreen(
     state: VicNoteUiState,
     onJumpToRadarSearch: () -> Unit,
     onToggleMasonryGrid: () -> Unit,
+    onOpenTrashBin: () -> Unit,
     onSelectSortMode: (NoteSortMode) -> Unit,
     onSelectCategory: (String?) -> Unit,
     onAddCategory: (String) -> Unit,
@@ -210,6 +211,20 @@ fun HomeScreen(
                             onSelectSortMode(NoteSortMode.IMPORTANCE_DESC)
                         }
                     )
+                    DropdownMenuItem(
+                        text = {
+                            val trashCnt = state.trashedNotes.size
+                            Text(
+                                text = if (trashCnt > 0) "🗑️ 回收站 ($trashCnt 篇可恢复)" else "🗑️ 回收站（空）",
+                                fontWeight = FontWeight.Bold,
+                                color = if (trashCnt > 0) palette.starRed else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            showSortMenu = false
+                            onOpenTrashBin()
+                        }
+                    )
                 }
             }
         }
@@ -231,7 +246,7 @@ fun HomeScreen(
                 modifier = Modifier.clickable { onSelectCategory(null) }
             ) {
                 Text(
-                    text = "全部 (${state.notes.size})",
+                    text = "全部 (${state.activeNotes.size})",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (allSelected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -241,7 +256,7 @@ fun HomeScreen(
 
             state.easyPrefs.categories.forEach { cat ->
                 val selected = state.selectedCategory == cat
-                val count = state.notes.count { it.category == cat }
+                val count = state.activeNotes.count { it.category == cat }
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (selected) palette.kameBlue else palette.cardSurface.copy(alpha = 0.80f),
@@ -415,7 +430,7 @@ fun HomeScreen(
                         onExportNote(target.id)
                         actionNote = null
                     }
-                    ActionRowItem(Icons.Default.DeleteOutline, "销毁这颗胶囊", tint = palette.starRed) {
+                    ActionRowItem(Icons.Default.DeleteOutline, "移入回收站（可恢复）", tint = palette.starRed) {
                         actionNote = null
                         confirmDeleteNote = target
                     }
@@ -473,13 +488,13 @@ fun HomeScreen(
     confirmDeleteNote?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmDeleteNote = null },
-            title = { Text("销毁胶囊笔记？", fontWeight = FontWeight.Black) },
-            text = { Text("将同时删除「${target.title.ifBlank { "未命名胶囊" }}」及其离线托管附件，无法恢复。") },
+            title = { Text("移入回收站？", fontWeight = FontWeight.Black) },
+            text = { Text("「${target.title.ifBlank { "未命名胶囊" }}」将移入回收站并取消其定时提醒，可随时在回收站无损恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteNote(target.id)
                     confirmDeleteNote = null
-                }) { Text("确认销毁", color = palette.starRed, fontWeight = FontWeight.Bold) }
+                }) { Text("移入回收站", color = palette.starRed, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteNote = null }) { Text("取消") }

@@ -14,7 +14,9 @@ import java.security.MessageDigest
 data class EasyNotesPrefs(
     val categories: List<String> = listOf("工作", "生活", "学习", "灵感"),
     val isMasonryGrid: Boolean = true,
-    val pinHash: String? = null
+    val pinHash: String? = null,
+    val darkTheme: Boolean = false,
+    val sortModeName: String = "UPDATED_DESC"
 )
 
 object PinCrypto {
@@ -51,6 +53,14 @@ class EasyNotesStore(private val context: Context) {
     }
 
     suspend fun save(prefs: EasyNotesPrefs) = withContext(Dispatchers.IO) {
-        runCatching { file.writeText(json.encodeToString(prefs), StandardCharsets.UTF_8) }
+        runCatching {
+            val encoded = json.encodeToString(prefs)
+            val tmp = File(file.parentFile, "easy_notes_prefs.json.tmp")
+            tmp.writeText(encoded, StandardCharsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(encoded, StandardCharsets.UTF_8)
+                tmp.delete()
+            }
+        }
     }
 }

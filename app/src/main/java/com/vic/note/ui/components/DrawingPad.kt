@@ -24,11 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -171,6 +173,24 @@ fun DrawingPreviewCanvas(
             }
         }
     }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("清空当前涂鸦画板？", fontWeight = FontWeight.Black) },
+            text = { Text("将清除全部 ${committedStrokes.size} 笔手绘内容（清空前未点保存可直接退出放弃）。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    committedStrokes.clear()
+                    redoStrokes.clear()
+                    showClearConfirm = false
+                }) { Text("确认清空", color = palette.starRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -181,10 +201,12 @@ fun FullscreenDrawingDialog(
 ) {
     val palette = LocalDragonPalette.current
     val committedStrokes = remember { mutableStateListOf<DrawingStroke>().apply { addAll(initialStrokes) } }
+    val redoStrokes = remember { mutableStateListOf<DrawingStroke>() }
     val activePoints = remember { mutableStateListOf<DrawingPoint>() }
     var selectedColorHex by remember { mutableStateOf(PenColorOptions[0]) }
     var strokeWidth by remember { mutableFloatStateOf(7f) }
     var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -215,12 +237,44 @@ fun FullscreenDrawingDialog(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { if (committedStrokes.isNotEmpty()) committedStrokes.removeAt(committedStrokes.lastIndex) }
+                        enabled = committedStrokes.isNotEmpty(),
+                        onClick = {
+                            if (committedStrokes.isNotEmpty()) {
+                                val removed = committedStrokes.removeAt(committedStrokes.lastIndex)
+                                redoStrokes.add(removed)
+                            }
+                        }
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "撤销", tint = palette.dragonGold)
+                        Icon(
+                            Icons.AutoMirrored.Filled.Undo,
+                            contentDescription = "撤销",
+                            tint = if (committedStrokes.isNotEmpty()) palette.dragonGold else Color.White.copy(alpha = 0.35f)
+                        )
                     }
-                    IconButton(onClick = { committedStrokes.clear() }) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = "清空", tint = Color.White)
+                    IconButton(
+                        enabled = redoStrokes.isNotEmpty(),
+                        onClick = {
+                            if (redoStrokes.isNotEmpty()) {
+                                val restored = redoStrokes.removeAt(redoStrokes.lastIndex)
+                                committedStrokes.add(restored)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Redo,
+                            contentDescription = "重做",
+                            tint = if (redoStrokes.isNotEmpty()) palette.dragonGold else Color.White.copy(alpha = 0.35f)
+                        )
+                    }
+                    IconButton(
+                        enabled = committedStrokes.isNotEmpty(),
+                        onClick = { showClearConfirm = true }
+                    ) {
+                        Icon(
+                            Icons.Default.DeleteSweep,
+                            contentDescription = "清空",
+                            tint = if (committedStrokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.35f)
+                        )
                     }
                     TextButton(onClick = { onSave(committedStrokes.toList()) }) {
                         Icon(Icons.Default.Check, contentDescription = null, tint = palette.radarGreen)
@@ -260,6 +314,7 @@ fun FullscreenDrawingDialog(
                                             points = activePoints.toList()
                                         )
                                     )
+                                    redoStrokes.clear()
                                     activePoints.clear()
                                 }
                             }
@@ -359,5 +414,23 @@ fun FullscreenDrawingDialog(
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("清空当前涂鸦画板？", fontWeight = FontWeight.Black) },
+            text = { Text("将清除全部 ${committedStrokes.size} 笔手绘内容（清空前未点保存可直接退出放弃）。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    committedStrokes.clear()
+                    redoStrokes.clear()
+                    showClearConfirm = false
+                }) { Text("确认清空", color = palette.starRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
+            }
+        )
     }
 }

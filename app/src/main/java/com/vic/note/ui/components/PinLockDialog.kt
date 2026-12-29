@@ -39,7 +39,8 @@ import com.vic.note.ui.theme.LocalDragonPalette
 
 enum class PinDialogMode {
     SETUP_NEW,
-    VERIFY_EXISTING
+    VERIFY_EXISTING,
+    CHANGE_PIN
 }
 
 @Composable
@@ -88,6 +89,7 @@ fun PinLockDialog(
                     text = when {
                         mode == PinDialogMode.SETUP_NEW && firstStepPin == null -> "设置 4 位胶囊密码"
                         mode == PinDialogMode.SETUP_NEW -> "再次输入确认密码"
+                        mode == PinDialogMode.CHANGE_PIN -> "验证当前密码以修改"
                         else -> "输入 4 位密码解锁"
                     },
                     fontWeight = FontWeight.Black,

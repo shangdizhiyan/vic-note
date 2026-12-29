@@ -74,7 +74,7 @@ fun TrainingScreen(
 ) {
     val palette = LocalDragonPalette.current
     val activeDays = remember(state.activityHeatmap) { state.activityHeatmap.count { it.count > 0 } }
-    val sevenStarCount = remember(state.notes) { state.notes.count { it.starCount == 7 } }
+    val sevenStarCount = remember(state.notes) { state.activeNotes.count { it.starCount == 7 } }
 
     Column(
         modifier = Modifier
@@ -129,7 +129,7 @@ fun TrainingScreen(
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            CapsulePill("共 ${state.notes.size} 颗胶囊", palette.kameBlue)
+                            CapsulePill("共 ${state.activeNotes.size} 颗胶囊", palette.kameBlue)
                             Spacer(Modifier.height(6.dp))
                             CapsulePill("七星神龙 ×$sevenStarCount", palette.starRed)
                         }
@@ -239,9 +239,13 @@ fun TrainingScreen(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        val snippet = sample.blocks.firstOrNull {
-                            (it.type == BlockType.TEXT || it.type == BlockType.CALLOUT) && it.text.isNotBlank()
-                        }?.text ?: "点击进入重温这颗胶囊..."
+                        val snippet = if (sample.locked) {
+                            "🔒 隐私加密胶囊，点击输入 4 位密码解锁回顾"
+                        } else {
+                            sample.blocks.firstOrNull {
+                                (it.type == BlockType.TEXT || it.type == BlockType.CALLOUT) && it.text.isNotBlank()
+                            }?.text ?: "点击进入重温这颗胶囊..."
+                        }
                         Text(
                             text = snippet,
                             style = MaterialTheme.typography.bodyMedium,
@@ -303,7 +307,7 @@ private fun DragonCalendarCard(
 
     val notesByDay = remember(state.notes) {
         val map = HashMap<String, MutableList<com.vic.note.model.CapsuleNote>>()
-        state.notes.forEach { n ->
+        state.activeNotes.forEach { n ->
             val k = dayFmt.format(Date(n.updatedAt))
             map.getOrPut(k) { mutableListOf() }.add(n)
             n.reminderAtMillis?.let { rem ->

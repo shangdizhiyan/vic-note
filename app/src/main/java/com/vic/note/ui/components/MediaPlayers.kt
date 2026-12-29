@@ -274,13 +274,27 @@ fun InlineVideoPlayer(
         }
     } else {
         Column(modifier = modifier.fillMaxWidth()) {
-            EmbeddedExoVideoView(
-                source = source,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(210.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
+            // Avoid double ExoPlayer audio overlap while fullscreen dialog is active
+            if (!fullscreen) {
+                EmbeddedExoVideoView(
+                    source = source,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF0E1525))
+                ) {
+                    Text("全屏播放中...", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier.fillMaxWidth()

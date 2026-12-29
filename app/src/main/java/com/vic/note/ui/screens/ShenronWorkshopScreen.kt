@@ -28,11 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
@@ -83,16 +87,33 @@ fun ShenronWorkshopScreen(
     onRemoveCustomWallpaper: (String) -> Unit,
     onSelectStorageLimit: (StorageLimitTier) -> Unit,
     onSelectMemoryProfile: (MemoryProfile) -> Unit,
-    onClearTempCache: () -> Unit
+    onClearTempCache: () -> Unit,
+    suggestedBackupFileName: () -> String,
+    onExportFullVault: (Uri) -> Unit,
+    onRestoreFullVault: (Uri) -> Unit,
+    onOpenTrashBin: () -> Unit,
+    onRequestChangePin: () -> Unit
 ) {
     val palette = LocalDragonPalette.current
     val config = state.backdropConfig
-    val totalMedia = remember(state.notes) { KnowledgeGraphEngine.collectVaultMedia(state.notes).size }
+    val totalMedia = remember(state.notes) { KnowledgeGraphEngine.collectVaultMedia(state.activeNotes).size }
 
     val pickImagesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) onImportWallpapers(uris)
+    }
+
+    val backupVaultLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) onExportFullVault(uri)
+    }
+
+    val restoreVaultLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onRestoreFullVault(uri)
     }
 
     Column(
@@ -389,6 +410,114 @@ fun ShenronWorkshopScreen(
                 }
             }
 
+            // 3.5 Full Vault Backup/Restore, Trash Bin & Privacy PIN Center
+            item(key = "vault_backup_and_security") {
+                val hasPin = !state.easyPrefs.pinHash.isNullOrBlank()
+                val trashCount = state.trashedNotes.size
+                MangaCard(borderColor = palette.kameBlue, modifier = Modifier.fillMaxWidth()) {
+                    Text("🛡️ 整库备份、回收站与隐私安全", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                    Text(
+                        text = "换手机/重装一键打包全部笔记+附件，智能合并无损恢复",
+                        fontSize = 11.sp,
+                        color = palette.mutedText
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.gokuOrange.copy(alpha = 0.16f),
+                            border = BorderStroke(1.3.dp, palette.gokuOrange),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { backupVaultLauncher.launch(suggestedBackupFileName()) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Backup, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("整库备份 ZIP", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = palette.gokuOrange)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.radarGreen.copy(alpha = 0.15f),
+                            border = BorderStroke(1.3.dp, palette.radarGreen),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { restoreVaultLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Restore, contentDescription = null, tint = palette.radarGreen, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("从备份恢复", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = palette.radarGreen)
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.starRed.copy(alpha = 0.12f),
+                            border = BorderStroke(1.2.dp, palette.starRed.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onOpenTrashBin)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.starRed, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("回收站 ($trashCount)", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = palette.starRed)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.kameBlue.copy(alpha = 0.13f),
+                            border = BorderStroke(1.2.dp, palette.kameBlue.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onRequestChangePin)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = null, tint = palette.kameBlue, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (hasPin) "修改 PIN 密码" else "设置 PIN 密码",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = palette.kameBlue
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4. Appearance & Vault Data Ownership Card
             item(key = "theme_and_data") {
                 MangaCard(modifier = Modifier.fillMaxWidth()) {
@@ -404,14 +533,14 @@ fun ShenronWorkshopScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(if (state.darkTheme) "赛亚深空暗黑模式" else "悟道漫画暖纸模式", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                            Text("切换日间/夜间护眼高对比配色", fontSize = 11.sp, color = palette.mutedText)
+                            Text("切换日间/夜间护眼高对比配色（自动永久记住）", fontSize = 11.sp, color = palette.mutedText)
                         }
                         Switch(checked = state.darkTheme, onCheckedChange = { onToggleDarkTheme() })
                     }
 
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "胶囊库统计：${state.notes.size} 篇笔记  •  $totalMedia 个多媒体/文件块  •  100% 本地离线存储（支持随时导出标准 .md）",
+                        text = "胶囊库统计：${state.activeNotes.size} 篇正式笔记 · ${state.trashedNotes.size} 篇回收站 · $totalMedia 个多媒体/文件块 · 100% 本地主权",
                         fontSize = 11.5.sp,
                         color = palette.mutedText
                     )

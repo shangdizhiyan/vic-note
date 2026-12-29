@@ -67,6 +67,7 @@ import com.vic.note.ui.components.DragonCharacterBackdrop
 import com.vic.note.ui.components.ExportCenterDialog
 import com.vic.note.ui.components.PinDialogMode
 import com.vic.note.ui.components.PinLockDialog
+import com.vic.note.ui.components.TrashBinDialog
 import com.vic.note.ui.screens.HomeScreen
 import com.vic.note.ui.screens.NoteEditorScreen
 import com.vic.note.ui.screens.RadarScreen
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
             val state by vm.uiState.collectAsState()
             var showBackdropStudio by remember { mutableStateOf(false) }
             var showCapsuleLauncher by remember { mutableStateOf(false) }
-            var exportTargetNoteId by remember { mutableStateOf<String?>(null) }
+            var showTrashBin by remember { mutableStateOf(false) }
 
             val notifPermLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
@@ -156,9 +157,10 @@ class MainActivity : ComponentActivity() {
                             onRequestToggleLock = { vm.requestToggleLockForNote(activeNote.id) },
                             onOpenBackdropStudio = { showBackdropStudio = true },
                             onTogglePin = { vm.togglePin(activeNote.id) },
-                            onOpenExportCenter = { exportTargetNoteId = activeNote.id },
+                            onDuplicateNote = vm::duplicateActiveNote,
+                            onOpenExportCenter = { vm.requestExportNote(activeNote.id) },
                             onGeneratePanoramicMindMap = vm::generatePanoramicMindMapForActiveNote,
-                            onDeleteNote = { vm.deleteNote(activeNote.id) },
+                            onDeleteNote = { vm.requestMoveNoteToTrash(activeNote.id) },
                             onAddTag = vm::addTagToActive,
                             onRemoveTag = vm::removeTagFromActive,
                             onAddTextBlock = vm::addTextBlock,
@@ -218,6 +220,7 @@ class MainActivity : ComponentActivity() {
                                         state = state,
                                         onJumpToRadarSearch = vm::jumpToRadarSearch,
                                         onToggleMasonryGrid = vm::toggleMasonryGrid,
+                                        onOpenTrashBin = { showTrashBin = true },
                                         onSelectSortMode = vm::setSortMode,
                                         onSelectCategory = vm::selectCategory,
                                         onAddCategory = vm::addCustomCategory,
@@ -227,8 +230,8 @@ class MainActivity : ComponentActivity() {
                                         onTogglePin = vm::togglePin,
                                         onRequestToggleLock = vm::requestToggleLockForNote,
                                         onChangeNoteStar = vm::updateNoteStarCount,
-                                        onExportNote = { id -> exportTargetNoteId = id },
-                                        onDeleteNote = vm::deleteNote
+                                        onExportNote = { id -> vm.requestExportNote(id) },
+                                        onDeleteNote = vm::requestMoveNoteToTrash
                                     )
 
                                     MainTab.RADAR -> RadarScreen(
@@ -262,7 +265,12 @@ class MainActivity : ComponentActivity() {
                                         onRemoveCustomWallpaper = vm::removeCustomWallpaper,
                                         onSelectStorageLimit = vm::setStorageLimitTier,
                                         onSelectMemoryProfile = vm::setMemoryProfile,
-                                        onClearTempCache = vm::clearTemporaryCache
+                                        onClearTempCache = vm::clearTemporaryCache,
+                                        suggestedBackupFileName = vm::suggestedVaultBackupFileName,
+                                        onExportFullVault = vm::exportFullVaultBackup,
+                                        onRestoreFullVault = vm::restoreFullVaultBackup,
+                                        onOpenTrashBin = { showTrashBin = true },
+                                        onRequestChangePin = vm::requestChangePin
                                     )
                                 }
                             }
@@ -279,7 +287,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    exportTargetNoteId?.let { targetId ->
+                    state.pendingExportNoteId?.let { targetId ->
                         val targetNote = state.notes.firstOrNull { it.id == targetId }
                         if (targetNote != null) {
                             ExportCenterDialog(
@@ -287,24 +295,43 @@ class MainActivity : ComponentActivity() {
                                 suggestedFileName = { fmt -> vm.suggestedExportFileName(targetNote, fmt) },
                                 onExportShare = { fmt -> vm.exportNoteShare(targetNote.id, fmt) },
                                 onExportSaveToUri = { fmt, uri ->
-                                    exportTargetNoteId = null
+                                    vm.consumePendingExport()
                                     vm.exportNoteToUri(targetNote.id, fmt, uri)
                                 },
-                                onDismiss = { exportTargetNoteId = null }
+                                onDismiss = vm::consumePendingExport
                             )
                         }
                     }
 
+                    if (showTrashBin) {
+                        TrashBinDialog(
+                            trashedNotes = state.trashedNotes,
+                            onRestore = vm::restoreNoteFromTrash,
+                            onDeletePermanently = vm::permanentlyDeleteNote,
+                            onEmptyTrash = vm::emptyTrash,
+                            onDismiss = { showTrashBin = false }
+                        )
+                    }
+
                     state.pinPrompt?.let { prompt ->
                         val isFirstSetup = state.easyPrefs.pinHash.isNullOrBlank()
+                        val dialogMode = when {
+                            isFirstSetup || prompt.purpose == PinPromptPurpose.CHANGE_PIN_SET_NEW -> PinDialogMode.SETUP_NEW
+                            prompt.purpose == PinPromptPurpose.CHANGE_PIN_VERIFY_OLD -> PinDialogMode.CHANGE_PIN
+                            else -> PinDialogMode.VERIFY_EXISTING
+                        }
                         val subtitle = when {
                             isFirstSetup -> "首次使用密码锁，请设置 4 位数字密码（本机 SHA-256 安全加密）"
+                            prompt.purpose == PinPromptPurpose.CHANGE_PIN_VERIFY_OLD -> "请先验证当前 4 位密码，验证通过后即可重设新密码"
+                            prompt.purpose == PinPromptPurpose.CHANGE_PIN_SET_NEW -> "请输入新的 4 位胶囊密码并再次确认"
                             prompt.purpose == PinPromptPurpose.UNLOCK_TO_OPEN -> "输入 4 位胶囊密码以打开加密笔记"
+                            prompt.purpose == PinPromptPurpose.UNLOCK_TO_EXPORT -> "验证 4 位密码以导出此加密笔记"
+                            prompt.purpose == PinPromptPurpose.UNLOCK_TO_TRASH -> "验证 4 位密码以将此加密笔记移入回收站"
                             prompt.purpose == PinPromptPurpose.DISABLE_LOCK -> "验证 4 位密码以解除此笔记的加密锁"
                             else -> "验证 4 位密码以加密此笔记"
                         }
                         PinLockDialog(
-                            mode = if (isFirstSetup) PinDialogMode.SETUP_NEW else PinDialogMode.VERIFY_EXISTING,
+                            mode = dialogMode,
                             subtitle = subtitle,
                             errorText = prompt.error,
                             onSubmitPin = vm::submitPin,

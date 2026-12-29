@@ -121,10 +121,13 @@ object MediaClassifier {
     }
 
     fun matchesQuery(note: CapsuleNote, query: String, starFilter: Int?): Boolean {
+        if (note.isTrashed) return false
         if (starFilter != null && note.starCount != starFilter) return false
         val q = query.trim()
         if (q.isEmpty()) return true
         if (note.title.contains(q, ignoreCase = true)) return true
+        // Privacy shield: never leak body text, tags or attachments of PIN-locked notes in search
+        if (note.locked) return false
         if (note.tags.any { it.contains(q, ignoreCase = true) }) return true
         return note.blocks.any { block ->
             block.text.contains(q, ignoreCase = true) ||

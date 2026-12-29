@@ -142,6 +142,10 @@ class NoteExportEngine(private val context: Context) {
                         sb.appendLine()
                     }
                 }
+                BlockType.DRAWING -> {
+                    sb.appendLine("【手写涂鸦画板】共 ${block.drawingStrokes.size} 笔矢量手绘")
+                    sb.appendLine()
+                }
                 else -> {
                     sb.appendLine("[${block.type.name}] ${block.displayName.ifBlank { block.uri }}")
                     if (block.uri.isNotBlank()) sb.appendLine("  路径/链接：${block.uri}")
@@ -212,6 +216,10 @@ class NoteExportEngine(private val context: Context) {
                     block.mindMapRoot?.let { root ->
                         sb.appendLine("<h3>🧠 思维导图：${esc(root.label)}</h3><pre>${esc(MindMapEngine.toOutlineText(root))}</pre>")
                     }
+                }
+                BlockType.DRAWING -> {
+                    sb.appendLine("<h3>🎨 手写涂鸦（${block.drawingStrokes.size} 笔）</h3>")
+                    sb.appendLine(buildDrawingSvg(block.drawingStrokes))
                 }
                 else -> {
                     sb.appendLine("<b>[${esc(block.type.name)}] ${esc(block.displayName.ifBlank { block.uri })}</b>")
@@ -606,6 +614,35 @@ class NoteExportEngine(private val context: Context) {
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             openStream()?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
         }.getOrNull()
+    }
+
+    private fun buildDrawingSvg(strokes: List<com.vic.note.model.DrawingStroke>): String {
+        val w = 720f
+        val h = 360f
+        val sb = StringBuilder()
+        sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 360\" style=\"width:100%;height:auto;background:#FFFDF7;border:1.5px solid #142850;border-radius:10px;\">")
+        strokes.forEach { st ->
+            if (st.points.isEmpty()) return@forEach
+            val hex = String.format(Locale.US, "#%06X", (st.colorHex and 0xFFFFFFL))
+            val sw = String.format(Locale.US, "%.1f", (st.width * 0.7f).coerceAtLeast(1.5f))
+            if (st.points.size == 1) {
+                val p = st.points.first()
+                sb.append(
+                    String.format(
+                        Locale.US,
+                        "<circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\"/>",
+                        p.x * w, p.y * h, sw.toFloat(), hex
+                    )
+                )
+            } else {
+                val pts = st.points.joinToString(" ") { pt ->
+                    String.format(Locale.US, "%.1f,%.1f", pt.x * w, pt.y * h)
+                }
+                sb.append("<polyline fill=\"none\" stroke=\"$hex\" stroke-width=\"$sw\" stroke-linecap=\"round\" stroke-linejoin=\"round\" points=\"$pts\"/>")
+            }
+        }
+        sb.append("</svg>")
+        return sb.toString()
     }
 
     private fun esc(s: String): String = s

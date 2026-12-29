@@ -110,6 +110,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.vic.note.data.KnowledgeGraphEngine
 import com.vic.note.data.MediaClassifier
 import com.vic.note.data.MindMapEngine
 import com.vic.note.model.BlockType
@@ -152,6 +153,7 @@ fun NoteEditorScreen(
     onRequestToggleLock: () -> Unit,
     onOpenBackdropStudio: () -> Unit,
     onTogglePin: () -> Unit,
+    onDuplicateNote: () -> Unit,
     onOpenExportCenter: () -> Unit,
     onGeneratePanoramicMindMap: () -> Unit,
     onDeleteNote: () -> Unit,
@@ -194,7 +196,9 @@ fun NoteEditorScreen(
     var showTagDialog by remember { mutableStateOf(false) }
     var showWebDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteBlock by remember { mutableStateOf<NoteBlock?>(null) }
     var previewImageBlock by remember { mutableStateOf<NoteBlock?>(null) }
+    val charCount = remember(note.title, note.blocks) { KnowledgeGraphEngine.countNoteCharacters(note) }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -333,7 +337,15 @@ fun NoteEditorScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("销毁这颗胶囊", color = palette.starRed, fontWeight = FontWeight.Bold) },
+                                text = { Text("复制胶囊副本", fontWeight = FontWeight.Bold) },
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, tint = palette.kameBlue) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onDuplicateNote()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("移入回收站（可恢复）", color = palette.starRed, fontWeight = FontWeight.Bold) },
                                 leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.starRed) },
                                 onClick = {
                                     showMoreMenu = false
@@ -476,6 +488,20 @@ fun NoteEditorScreen(
                                 )
                             }
                         }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.paperBackground.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, palette.inkBorder.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = "$charCount 字 · ${note.blocks.size} 块",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.mutedText,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     OutlinedTextField(
@@ -593,7 +619,19 @@ fun NoteEditorScreen(
                     onDeleteChecklistItem = { itemId -> onDeleteChecklistItem(block.id, itemId) },
                     onMoveUp = { onMoveBlock(block.id, -1) },
                     onMoveDown = { onMoveBlock(block.id, 1) },
-                    onDelete = { onDeleteBlock(block.id) },
+                    onDelete = {
+                        val hasContent = block.text.isNotBlank() ||
+                            block.uri.isNotBlank() ||
+                            block.localCachedPath.isNotBlank() ||
+                            block.drawingStrokes.isNotEmpty() ||
+                            block.mindMapRoot != null ||
+                            block.checklistItems.any { it.text.isNotBlank() }
+                        if (hasContent) {
+                            pendingDeleteBlock = block
+                        } else {
+                            onDeleteBlock(block.id)
+                        }
+                    },
                     onCache = { onCacheBlock(block.id) },
                     onOpenExternal = { onOpenExternal(block) },
                     onPreviewImage = { previewImageBlock = block },
@@ -865,18 +903,37 @@ fun NoteEditorScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("销毁当前胶囊笔记？", fontWeight = FontWeight.Black) },
-            text = { Text("删除后将无法恢复，包括已离线缓存的附件副本。") },
+            title = { Text("移入回收站？", fontWeight = FontWeight.Black) },
+            text = { Text("这篇胶囊将移入回收站并取消定时提醒，随时可在回收站无损恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
                     onDeleteNote()
                 }) {
-                    Text("确认销毁", color = palette.starRed, fontWeight = FontWeight.Bold)
+                    Text("移入回收站", color = palette.starRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    pendingDeleteBlock?.let { blk ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteBlock = null },
+            title = { Text("删除这个内容块？", fontWeight = FontWeight.Black) },
+            text = { Text("该内容块包含已录入的内容或附件，删除后将同时清理其孤儿托管缓存。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteBlock(blk.id)
+                    pendingDeleteBlock = null
+                }) {
+                    Text("确认删除", color = palette.starRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteBlock = null }) { Text("取消") }
             }
         )
     }

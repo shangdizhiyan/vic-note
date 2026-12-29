@@ -76,7 +76,9 @@ object KnowledgeGraphEngine {
         val title = target.title.trim()
         if (title.isEmpty()) return emptyList()
         return allNotes.filter { other ->
-            other.id != target.id &&
+            !other.isTrashed &&
+                !other.locked &&
+                other.id != target.id &&
                 extractWikiLinks(other).any { link -> link.equals(title, ignoreCase = true) }
         }
     }
@@ -88,7 +90,7 @@ object KnowledgeGraphEngine {
     ): List<DayActivity> {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val countsByDay = HashMap<String, Int>()
-        notes.forEach { note ->
+        notes.filterNot { it.isTrashed }.forEach { note ->
             val createdKey = fmt.format(Date(note.createdAt))
             countsByDay[createdKey] = (countsByDay[createdKey] ?: 0) + 1
             val updatedKey = fmt.format(Date(note.updatedAt))
@@ -205,7 +207,7 @@ object KnowledgeGraphEngine {
 
     fun calculatePowerLevel(notes: List<CapsuleNote>): Int {
         var power = 0
-        notes.forEach { note ->
+        notes.filterNot { it.isTrashed }.forEach { note ->
             power += 120 + note.starCount * 60
             note.blocks.forEach { block ->
                 power += 45 + (block.text.length / 6).coerceAtMost(400)
@@ -218,10 +220,30 @@ object KnowledgeGraphEngine {
         return power
     }
 
-    fun collectVaultMedia(notes: List<CapsuleNote>, category: VaultMediaCategory? = null): List<VaultMediaItem> {
+    fun countNoteCharacters(note: CapsuleNote): Int {
+        var total = note.title.trim().length
+        note.blocks.forEach { block ->
+            total += block.text.count { !it.isWhitespace() }
+            block.checklistItems.forEach { item ->
+                total += item.text.count { !it.isWhitespace() }
+            }
+            block.mindMapRoot?.let { root ->
+                total += MindMapEngine.toOutlineText(root).count { !it.isWhitespace() }
+            }
+        }
+        return total
+    }
+
+    fun collectVaultMedia(
+        notes: List<CapsuleNote>,
+        category: VaultMediaCategory? = null,
+        includeLocked: Boolean = false
+    ): List<VaultMediaItem> {
         val allowed = if (category != null) setOf(category.blockType) else VaultMediaCategory.entries.map { it.blockType }.toSet()
         val out = ArrayList<VaultMediaItem>()
         notes.forEach { note ->
+            if (note.isTrashed) return@forEach
+            if (!includeLocked && note.locked) return@forEach
             note.blocks.forEach { block ->
                 if (block.type in allowed) {
                     out.add(
@@ -240,7 +262,7 @@ object KnowledgeGraphEngine {
 
     fun collectAllTagsWithCount(notes: List<CapsuleNote>): List<Pair<String, Int>> {
         val counts = LinkedHashMap<String, Int>()
-        notes.forEach { note ->
+        notes.filterNot { it.isTrashed || it.locked }.forEach { note ->
             note.tags.forEach { tag ->
                 counts[tag] = (counts[tag] ?: 0) + 1
             }

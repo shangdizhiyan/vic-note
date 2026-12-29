@@ -10,6 +10,8 @@ import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.NoteBlock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,6 +21,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class InspectedWebResource(
@@ -53,6 +56,11 @@ class CapsuleRepository(private val context: Context) {
         .followRedirects(true)
         .build()
 
+    private val noteLocks = ConcurrentHashMap<String, Mutex>()
+
+    private fun lockFor(noteId: String): Mutex =
+        noteLocks.computeIfAbsent(noteId) { Mutex() }
+
     private val capsulesRoot: File
         get() = File(context.filesDir, "capsules").apply { mkdirs() }
 
@@ -81,18 +89,47 @@ class CapsuleRepository(private val context: Context) {
         }
     }
 
+    fun loadAllNotesBlocking(): List<CapsuleNote> {
+        val dirs = capsulesRoot.listFiles()?.filter { it.isDirectory }.orEmpty()
+        return dirs.mapNotNull { dir ->
+            val f = File(dir, "note.json")
+            if (!f.exists()) return@mapNotNull null
+            runCatching { json.decodeFromString<CapsuleNote>(f.readText(StandardCharsets.UTF_8)) }.getOrNull()
+        }
+    }
+
     suspend fun saveNote(note: CapsuleNote) = withContext(Dispatchers.IO) {
-        val target = noteFile(note.id)
-        val tmp = File(target.parentFile, "note.json.tmp")
-        tmp.writeText(json.encodeToString(note), StandardCharsets.UTF_8)
-        if (!tmp.renameTo(target)) {
-            target.writeText(json.encodeToString(note), StandardCharsets.UTF_8)
-            tmp.delete()
+        lockFor(note.id).withLock {
+            val target = noteFile(note.id)
+            val encoded = json.encodeToString(note)
+            val tmp = File(target.parentFile, "note.${UUID.randomUUID().toString().take(8)}.tmp")
+            try {
+                tmp.writeText(encoded, StandardCharsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    target.writeText(encoded, StandardCharsets.UTF_8)
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
         }
     }
 
     suspend fun deleteNote(noteId: String) = withContext(Dispatchers.IO) {
-        File(capsulesRoot, noteId).deleteRecursively()
+        lockFor(noteId).withLock {
+            File(capsulesRoot, noteId).deleteRecursively()
+        }
+        noteLocks.remove(noteId)
+    }
+
+    suspend fun deleteOrphanCachedFile(localCachedPath: String) = withContext(Dispatchers.IO) {
+        if (localCachedPath.isBlank()) return@withContext
+        runCatching {
+            val file = File(localCachedPath)
+            val canonicalRoot = capsulesRoot.canonicalPath
+            if (file.exists() && file.isFile && file.canonicalPath.startsWith(canonicalRoot)) {
+                file.delete()
+            }
+        }
     }
 
     suspend fun resolveLocalUri(uri: Uri): ResolvedLocalFile = withContext(Dispatchers.IO) {

@@ -23,6 +23,7 @@ import com.vic.note.data.StorageLimitTier
 import com.vic.note.data.StorageMetrics
 import com.vic.note.data.StorageSettings
 import com.vic.note.data.StorageSettingsStore
+import com.vic.note.data.VaultBackupEngine
 import com.vic.note.data.VaultMediaCategory
 import com.vic.note.data.VaultMediaItem
 import com.vic.note.model.BlockType
@@ -33,11 +34,15 @@ import com.vic.note.model.MindMapNode
 import com.vic.note.model.NoteBlock
 import com.vic.note.model.NoteSortMode
 import com.vic.note.ui.components.DragonFighterTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class MainTab(val label: String) {
     CAPSULES("胶囊"),
@@ -55,7 +60,11 @@ data class PinPromptState(
 enum class PinPromptPurpose {
     UNLOCK_TO_OPEN,
     ENABLE_LOCK,
-    DISABLE_LOCK
+    DISABLE_LOCK,
+    UNLOCK_TO_EXPORT,
+    UNLOCK_TO_TRASH,
+    CHANGE_PIN_VERIFY_OLD,
+    CHANGE_PIN_SET_NEW
 }
 
 data class VicNoteUiState(
@@ -64,6 +73,7 @@ data class VicNoteUiState(
     val selectedCategory: String? = null,
     val easyPrefs: EasyNotesPrefs = EasyNotesPrefs(),
     val pinPrompt: PinPromptState? = null,
+    val pendingExportNoteId: String? = null,
     val activeNoteId: String? = null,
     val noteBackStack: List<String> = emptyList(),
     val searchQuery: String = "",
@@ -83,19 +93,25 @@ data class VicNoteUiState(
     val toastMessage: String? = null
 ) {
     val activeNote: CapsuleNote?
-        get() = notes.firstOrNull { it.id == activeNoteId }
+        get() = notes.firstOrNull { it.id == activeNoteId && !it.isTrashed }
+
+    val activeNotes: List<CapsuleNote>
+        get() = notes.filterNot { it.isTrashed }
+
+    val trashedNotes: List<CapsuleNote>
+        get() = notes.filter { it.isTrashed }.sortedByDescending { it.trashedAtMillis ?: 0L }
 
     val homeNotes: List<CapsuleNote>
         get() {
-            val base = if (selectedCategory == null) notes else notes.filter { it.category == selectedCategory }
+            val base = if (selectedCategory == null) activeNotes else activeNotes.filter { it.category == selectedCategory }
             return applySort(base, sortMode)
         }
 
     val radarFilteredNotes: List<CapsuleNote>
         get() {
-            val base = notes.filter { note ->
+            val base = activeNotes.filter { note ->
                 val matchesTextAndStar = MediaClassifier.matchesQuery(note, searchQuery, radarStarFilter)
-                val matchesTag = radarTagFilter == null || note.tags.any { it.equals(radarTagFilter, ignoreCase = true) }
+                val matchesTag = radarTagFilter == null || (!note.locked && note.tags.any { it.equals(radarTagFilter, ignoreCase = true) })
                 matchesTextAndStar && matchesTag
             }
             return applySort(base, sortMode)
@@ -105,25 +121,25 @@ data class VicNoteUiState(
         get() = searchQuery.isNotBlank() || radarStarFilter != null || radarTagFilter != null || radarMediaFilter != null
 
     val radarMediaItems: List<VaultMediaItem>
-        get() = KnowledgeGraphEngine.collectVaultMedia(notes, radarMediaFilter)
+        get() = KnowledgeGraphEngine.collectVaultMedia(activeNotes, radarMediaFilter, includeLocked = false)
 
     val allTagsWithCount: List<Pair<String, Int>>
-        get() = KnowledgeGraphEngine.collectAllTagsWithCount(notes)
+        get() = KnowledgeGraphEngine.collectAllTagsWithCount(activeNotes)
 
     val powerLevel: Int
-        get() = KnowledgeGraphEngine.calculatePowerLevel(notes)
+        get() = KnowledgeGraphEngine.calculatePowerLevel(activeNotes)
 
     val activityHeatmap: List<DayActivity>
-        get() = KnowledgeGraphEngine.buildActivityHeatmap(notes, days = 28)
+        get() = KnowledgeGraphEngine.buildActivityHeatmap(activeNotes, days = 28)
 
     val randomReviewNote: CapsuleNote?
-        get() = notes.firstOrNull { it.id == randomReviewNoteId } ?: notes.firstOrNull()
+        get() = activeNotes.firstOrNull { it.id == randomReviewNoteId } ?: activeNotes.firstOrNull()
 
     val activeOutgoingLinks: List<String>
         get() = activeNote?.let { KnowledgeGraphEngine.extractWikiLinks(it) }.orEmpty()
 
     val activeBacklinks: List<CapsuleNote>
-        get() = activeNote?.let { KnowledgeGraphEngine.findBacklinks(it, notes) }.orEmpty()
+        get() = activeNote?.let { KnowledgeGraphEngine.findBacklinks(it, activeNotes) }.orEmpty()
 
     /**
      * Context-aware Dragon Ball character wallpaper selection:
@@ -190,6 +206,8 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     private val storageStore = StorageSettingsStore(application.applicationContext)
     private val easyStore = EasyNotesStore(application.applicationContext)
     private val exportEngine = NoteExportEngine(application.applicationContext)
+    private val backupEngine = VaultBackupEngine(application.applicationContext)
+    private val pendingSaveJobs = ConcurrentHashMap<String, Job>()
 
     private val _uiState = MutableStateFlow(VicNoteUiState())
     val uiState: StateFlow<VicNoteUiState> = _uiState.asStateFlow()
@@ -201,13 +219,19 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             val loadedStorage = storageStore.load()
             val loadedEasy = easyStore.load()
             val metrics = storageStore.measureMetrics()
+            val restoredSort = runCatching { NoteSortMode.valueOf(loadedEasy.sortModeName) }
+                .getOrDefault(NoteSortMode.UPDATED_DESC)
+            val activeOnly = loadedNotes.filterNot { it.isTrashed }
+            ReminderScheduler.rescheduleActiveReminders(getApplication(), loadedNotes)
             _uiState.update {
                 it.copy(
                     notes = loadedNotes,
-                    randomReviewNoteId = loadedNotes.randomOrNull()?.id,
+                    randomReviewNoteId = activeOnly.randomOrNull()?.id,
                     backdropConfig = loadedBackdrop,
                     storageSettings = loadedStorage,
                     easyPrefs = loadedEasy,
+                    darkTheme = loadedEasy.darkTheme,
+                    sortMode = restoredSort,
                     storageMetrics = metrics
                 )
             }
@@ -298,6 +322,35 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = noteId, purpose = purpose)) }
     }
 
+    fun requestExportNote(noteId: String) {
+        val note = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        // Require PIN when exporting a locked note from outside the already-unlocked editor
+        if (note.locked && _uiState.value.activeNoteId != noteId) {
+            _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = noteId, purpose = PinPromptPurpose.UNLOCK_TO_EXPORT)) }
+        } else {
+            _uiState.update { it.copy(pendingExportNoteId = noteId) }
+        }
+    }
+
+    fun consumePendingExport() {
+        _uiState.update { it.copy(pendingExportNoteId = null) }
+    }
+
+    fun requestMoveNoteToTrash(noteId: String) {
+        val note = _uiState.value.notes.firstOrNull { it.id == noteId } ?: return
+        if (note.locked && _uiState.value.activeNoteId != noteId) {
+            _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = noteId, purpose = PinPromptPurpose.UNLOCK_TO_TRASH)) }
+        } else {
+            moveNoteToTrashInternal(noteId)
+        }
+    }
+
+    fun requestChangePin() {
+        val hasPin = !_uiState.value.easyPrefs.pinHash.isNullOrBlank()
+        val purpose = if (hasPin) PinPromptPurpose.CHANGE_PIN_VERIFY_OLD else PinPromptPurpose.CHANGE_PIN_SET_NEW
+        _uiState.update { it.copy(pinPrompt = PinPromptState(noteId = "", purpose = purpose)) }
+    }
+
     fun dismissPinPrompt() {
         _uiState.update { it.copy(pinPrompt = null) }
     }
@@ -306,15 +359,16 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         val prompt = _uiState.value.pinPrompt ?: return
         val storedHash = _uiState.value.easyPrefs.pinHash
 
-        if (storedHash.isNullOrBlank()) {
-            // First-time PIN setup
+        if (storedHash.isNullOrBlank() || prompt.purpose == PinPromptPurpose.CHANGE_PIN_SET_NEW) {
             val newHash = PinCrypto.hashPin(pin)
             val nextPrefs = _uiState.value.easyPrefs.copy(pinHash = newHash)
             _uiState.update { it.copy(easyPrefs = nextPrefs, pinPrompt = null) }
             viewModelScope.launch { easyStore.save(nextPrefs) }
-            if (prompt.purpose == PinPromptPurpose.ENABLE_LOCK) {
-                updateNoteById(prompt.noteId) { it.copy(locked = true) }
+            if (prompt.purpose == PinPromptPurpose.ENABLE_LOCK && prompt.noteId.isNotBlank()) {
+                updateNoteById(prompt.noteId, immediateSave = true) { it.copy(locked = true) }
                 _uiState.update { it.copy(toastMessage = "🔒 密码已设好，这篇胶囊已加密上锁！") }
+            } else {
+                _uiState.update { it.copy(toastMessage = "🔒 4 位胶囊隐私密码已更新！") }
             }
             return
         }
@@ -324,16 +378,87 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
+        if (prompt.purpose == PinPromptPurpose.CHANGE_PIN_VERIFY_OLD) {
+            _uiState.update {
+                it.copy(pinPrompt = PinPromptState(noteId = "", purpose = PinPromptPurpose.CHANGE_PIN_SET_NEW))
+            }
+            return
+        }
+
         _uiState.update { it.copy(pinPrompt = null) }
         when (prompt.purpose) {
             PinPromptPurpose.UNLOCK_TO_OPEN -> openNoteInternal(prompt.noteId, pushCurrentToStack = false)
             PinPromptPurpose.ENABLE_LOCK -> {
-                updateNoteById(prompt.noteId) { it.copy(locked = true) }
+                updateNoteById(prompt.noteId, immediateSave = true) { it.copy(locked = true) }
                 _uiState.update { it.copy(toastMessage = "🔒 这篇胶囊已加密上锁！") }
             }
             PinPromptPurpose.DISABLE_LOCK -> {
-                updateNoteById(prompt.noteId) { it.copy(locked = false) }
+                updateNoteById(prompt.noteId, immediateSave = true) { it.copy(locked = false) }
                 _uiState.update { it.copy(toastMessage = "🔓 已解除该笔记密码锁") }
+            }
+            PinPromptPurpose.UNLOCK_TO_EXPORT -> {
+                _uiState.update { it.copy(pendingExportNoteId = prompt.noteId) }
+            }
+            PinPromptPurpose.UNLOCK_TO_TRASH -> {
+                moveNoteToTrashInternal(prompt.noteId)
+            }
+            PinPromptPurpose.CHANGE_PIN_VERIFY_OLD, PinPromptPurpose.CHANGE_PIN_SET_NEW -> Unit
+        }
+    }
+
+    fun suggestedVaultBackupFileName(): String = backupEngine.suggestedBackupFileName()
+
+    fun exportFullVaultBackup(targetUri: Uri) {
+        viewModelScope.launch {
+            flushAllPendingSaves()
+            _uiState.update { it.copy(busyMessage = "正在打包整库笔记与附件备份...") }
+            val state = _uiState.value
+            val res = backupEngine.exportFullVaultToUri(state.notes, state.easyPrefs, targetUri)
+            res.onSuccess { count ->
+                _uiState.update {
+                    it.copy(
+                        busyMessage = null,
+                        toastMessage = "✅ 整库备份成功！已完整打包 $count 颗胶囊与托管附件"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        busyMessage = null,
+                        toastMessage = "整库备份失败：${err.localizedMessage ?: ""}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun restoreFullVaultBackup(sourceUri: Uri) {
+        viewModelScope.launch {
+            flushAllPendingSaves()
+            _uiState.update { it.copy(busyMessage = "正在智能合并恢复备份胶囊...") }
+            val state = _uiState.value
+            val res = backupEngine.restoreVaultFromUri(sourceUri, state.notes, state.easyPrefs)
+            res.onSuccess { (summary, data) ->
+                val (mergedNotes, mergedPrefs) = data
+                easyStore.save(mergedPrefs)
+                ReminderScheduler.rescheduleActiveReminders(getApplication(), mergedNotes)
+                val metrics = storageStore.measureMetrics()
+                _uiState.update {
+                    it.copy(
+                        notes = sortNotes(mergedNotes),
+                        easyPrefs = mergedPrefs,
+                        storageMetrics = metrics,
+                        busyMessage = null,
+                        toastMessage = "✅ 恢复完成：新增 ${summary.importedNewCount} 篇 · 更新 ${summary.updatedCount} 篇 · 附件 ${summary.restoredAttachments} 个"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        busyMessage = null,
+                        toastMessage = "恢复失败：${err.localizedMessage ?: "备份文件无效"}"
+                    )
+                }
             }
         }
     }
@@ -374,6 +499,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     /** Explicit manual save button with instant disk flush + limit check + feedback. */
     fun saveActiveNoteExplicitly() {
         val note = _uiState.value.activeNote ?: return
+        pendingSaveJobs.remove(note.id)?.cancel()
         viewModelScope.launch {
             repository.saveNote(note)
             val metrics = storageStore.measureMetrics()
@@ -389,6 +515,32 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         }
+    }
+
+    fun duplicateActiveNote() {
+        val source = _uiState.value.activeNote ?: return
+        val now = System.currentTimeMillis()
+        val copyTitle = if (source.title.isBlank()) "未命名胶囊 (副本)" else "${source.title} (副本)"
+        val duplicated = source.copy(
+            id = UUID.randomUUID().toString(),
+            title = copyTitle,
+            pinned = false,
+            locked = false,
+            reminderAtMillis = null,
+            trashedAtMillis = null,
+            blocks = source.blocks.map { it.copy(id = UUID.randomUUID().toString(), localCachedPath = "") },
+            createdAt = now,
+            updatedAt = now
+        )
+        _uiState.update { state ->
+            state.copy(
+                notes = sortNotes(listOf(duplicated) + state.notes),
+                activeNoteId = duplicated.id,
+                hasUnsavedChanges = false,
+                toastMessage = "📋 已创建胶囊副本：$copyTitle"
+            )
+        }
+        viewModelScope.launch { repository.saveNote(duplicated) }
     }
 
     fun suggestedExportFileName(note: CapsuleNote, format: ExportFormat): String =
@@ -456,6 +608,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: MainTab) {
+        flushActiveNoteSaveAsync()
         _uiState.update { state ->
             val nextIdx = if (state.selectedTab != tab) state.screenTransitionIndex + 1 else state.screenTransitionIndex
             state.copy(
@@ -484,21 +637,28 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setSortMode(mode: NoteSortMode) {
+        val nextPrefs = _uiState.value.easyPrefs.copy(sortModeName = mode.name)
         _uiState.update {
             it.copy(
                 sortMode = mode,
+                easyPrefs = nextPrefs,
                 toastMessage = "排序已切换：${mode.label}"
             )
         }
+        viewModelScope.launch { easyStore.save(nextPrefs) }
     }
 
     fun toggleDarkTheme() {
+        val nextDark = !_uiState.value.darkTheme
+        val nextPrefs = _uiState.value.easyPrefs.copy(darkTheme = nextDark)
         _uiState.update {
             it.copy(
-                darkTheme = !it.darkTheme,
+                darkTheme = nextDark,
+                easyPrefs = nextPrefs,
                 screenTransitionIndex = it.screenTransitionIndex + 1
             )
         }
+        viewModelScope.launch { easyStore.save(nextPrefs) }
     }
 
     fun setBackdropEnabled(enabled: Boolean) = updateBackdropConfig { it.copy(enabled = enabled) }
@@ -621,7 +781,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun rerollRandomReview() {
-        val all = _uiState.value.notes
+        val all = _uiState.value.activeNotes
         if (all.size <= 1) return
         val current = _uiState.value.randomReviewNoteId
         val next = all.filterNot { it.id == current }.randomOrNull() ?: all.first()
@@ -675,7 +835,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
 
     fun openOrCreateTodayDailyNote() {
         val todayTitle = KnowledgeGraphEngine.todayDateTitle()
-        val existing = _uiState.value.notes.firstOrNull { it.title.equals(todayTitle, ignoreCase = true) }
+        val existing = _uiState.value.activeNotes.firstOrNull { it.title.equals(todayTitle, ignoreCase = true) }
         if (existing != null) {
             openNote(existing.id)
         } else {
@@ -699,10 +859,12 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             !trimmed.contains(' ') &&
             (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true))
 
+        val activeCat = _uiState.value.selectedCategory ?: _uiState.value.easyPrefs.categories.firstOrNull() ?: "灵感"
         if (looksLikeSingleUrl) {
             val newNote = CapsuleNote(
                 title = "网络速存胶囊",
                 starCount = 2,
+                category = activeCat,
                 tags = (tags + "速存").distinct(),
                 blocks = emptyList()
             )
@@ -724,6 +886,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         val quickNote = CapsuleNote(
             title = autoTitle,
             starCount = 1,
+            category = activeCat,
             tags = (tags + "闪念").distinct(),
             blocks = listOf(NoteBlock(type = BlockType.TEXT, text = trimmed))
         )
@@ -739,7 +902,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     fun openOrCreateNoteByTitle(targetTitle: String) {
         val clean = targetTitle.trim()
         if (clean.isEmpty()) return
-        val existing = _uiState.value.notes.firstOrNull { it.title.equals(clean, ignoreCase = true) }
+        val existing = _uiState.value.activeNotes.firstOrNull { it.title.equals(clean, ignoreCase = true) }
         if (existing != null) {
             openNote(existing.id, pushCurrentToStack = true)
         } else {
@@ -864,34 +1027,117 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun navigateBackFromEditor() {
+        flushActiveNoteSaveAsync()
         _uiState.update { state ->
             if (state.noteBackStack.isNotEmpty()) {
                 val prevId = state.noteBackStack.last()
                 state.copy(
                     activeNoteId = prevId,
                     noteBackStack = state.noteBackStack.dropLast(1),
+                    hasUnsavedChanges = false,
                     screenTransitionIndex = state.screenTransitionIndex + 1
                 )
             } else {
                 state.copy(
                     activeNoteId = null,
+                    hasUnsavedChanges = false,
                     screenTransitionIndex = state.screenTransitionIndex + 1
                 )
             }
         }
     }
 
+    /** Soft delete: moves note into Trash Bin and cancels pending system alarms. */
     fun deleteNote(noteId: String) {
+        requestMoveNoteToTrash(noteId)
+    }
+
+    private fun moveNoteToTrashInternal(noteId: String) {
+        pendingSaveJobs.remove(noteId)?.cancel()
+        ReminderScheduler.cancel(getApplication(), noteId)
+        val now = System.currentTimeMillis()
+        var trashed: CapsuleNote? = null
+        _uiState.update { state ->
+            val mapped = state.notes.map { n ->
+                if (n.id == noteId) {
+                    val next = n.copy(trashedAtMillis = now, pinned = false)
+                    trashed = next
+                    next
+                } else n
+            }
+            state.copy(
+                notes = sortNotes(mapped),
+                activeNoteId = if (state.activeNoteId == noteId) null else state.activeNoteId,
+                noteBackStack = state.noteBackStack.filterNot { it == noteId },
+                hasUnsavedChanges = false,
+                screenTransitionIndex = state.screenTransitionIndex + 1,
+                toastMessage = "🗑️ 已移入回收站（可在首页或神龙工坊随时恢复）"
+            )
+        }
+        trashed?.let { toSave ->
+            viewModelScope.launch { repository.saveNote(toSave) }
+        }
+    }
+
+    fun restoreNoteFromTrash(noteId: String) {
+        var restored: CapsuleNote? = null
+        _uiState.update { state ->
+            val mapped = state.notes.map { n ->
+                if (n.id == noteId) {
+                    val next = n.copy(trashedAtMillis = null, updatedAt = System.currentTimeMillis())
+                    restored = next
+                    next
+                } else n
+            }
+            state.copy(
+                notes = sortNotes(mapped),
+                toastMessage = "♻️ 已从回收站恢复胶囊笔记！"
+            )
+        }
+        restored?.let { note ->
+            val rem = note.reminderAtMillis
+            if (rem != null && rem > System.currentTimeMillis()) {
+                ReminderScheduler.schedule(getApplication(), note.id, note.title, rem)
+            }
+            viewModelScope.launch { repository.saveNote(note) }
+        }
+    }
+
+    fun permanentlyDeleteNote(noteId: String) {
+        pendingSaveJobs.remove(noteId)?.cancel()
+        ReminderScheduler.cancel(getApplication(), noteId)
         _uiState.update { state ->
             state.copy(
                 notes = state.notes.filterNot { it.id == noteId },
                 activeNoteId = if (state.activeNoteId == noteId) null else state.activeNoteId,
                 noteBackStack = state.noteBackStack.filterNot { it == noteId },
-                screenTransitionIndex = state.screenTransitionIndex + 1,
-                toastMessage = "胶囊笔记已销毁"
+                toastMessage = "胶囊笔记已彻底销毁"
             )
         }
-        viewModelScope.launch { repository.deleteNote(noteId) }
+        viewModelScope.launch {
+            repository.deleteNote(noteId)
+            refreshStorageMetrics()
+        }
+    }
+
+    fun emptyTrash() {
+        val ids = _uiState.value.trashedNotes.map { it.id }
+        if (ids.isEmpty()) return
+        ids.forEach { id ->
+            pendingSaveJobs.remove(id)?.cancel()
+            ReminderScheduler.cancel(getApplication(), id)
+        }
+        val idSet = ids.toSet()
+        _uiState.update { state ->
+            state.copy(
+                notes = state.notes.filterNot { it.id in idSet },
+                toastMessage = "已清空回收站（共彻底销毁 ${ids.size} 篇）"
+            )
+        }
+        viewModelScope.launch {
+            ids.forEach { repository.deleteNote(it) }
+            refreshStorageMetrics()
+        }
     }
 
     fun togglePin(noteId: String) {
@@ -1051,10 +1297,18 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteBlock(blockId: String) {
-        val id = _uiState.value.activeNoteId ?: return
-        updateNoteById(id) { note ->
-            val remaining = note.blocks.filterNot { it.id == blockId }
-            note.copy(blocks = remaining.ifEmpty { listOf(NoteBlock(type = BlockType.TEXT)) })
+        val note = _uiState.value.activeNote ?: return
+        val removedBlock = note.blocks.firstOrNull { it.id == blockId }
+        val orphanPath = removedBlock?.localCachedPath.orEmpty()
+        val stillReferenced = orphanPath.isNotBlank() &&
+            note.blocks.any { it.id != blockId && it.localCachedPath == orphanPath }
+
+        updateNoteById(note.id, immediateSave = true) { current ->
+            val remaining = current.blocks.filterNot { it.id == blockId }
+            current.copy(blocks = remaining.ifEmpty { listOf(NoteBlock(type = BlockType.TEXT)) })
+        }
+        if (orphanPath.isNotBlank() && !stillReferenced) {
+            viewModelScope.launch { repository.deleteOrphanCachedFile(orphanPath) }
         }
     }
 
@@ -1202,7 +1456,25 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun updateNoteById(noteId: String, transform: (CapsuleNote) -> CapsuleNote) {
+    private fun flushActiveNoteSaveAsync() {
+        val note = _uiState.value.activeNote ?: return
+        pendingSaveJobs.remove(note.id)?.cancel()
+        viewModelScope.launch { repository.saveNote(note) }
+    }
+
+    private suspend fun flushAllPendingSaves() {
+        val ids = pendingSaveJobs.keys.toList()
+        ids.forEach { id ->
+            pendingSaveJobs.remove(id)?.cancel()
+            _uiState.value.notes.firstOrNull { it.id == id }?.let { repository.saveNote(it) }
+        }
+    }
+
+    private fun updateNoteById(
+        noteId: String,
+        immediateSave: Boolean = false,
+        transform: (CapsuleNote) -> CapsuleNote
+    ) {
         var updatedNote: CapsuleNote? = null
         _uiState.update { state ->
             val mapped = state.notes.map { note ->
@@ -1220,7 +1492,17 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         updatedNote?.let { toSave ->
-            viewModelScope.launch { repository.saveNote(toSave) }
+            pendingSaveJobs.remove(noteId)?.cancel()
+            if (immediateSave) {
+                viewModelScope.launch { repository.saveNote(toSave) }
+            } else {
+                pendingSaveJobs[noteId] = viewModelScope.launch {
+                    delay(450L)
+                    val latest = _uiState.value.notes.firstOrNull { it.id == noteId } ?: toSave
+                    repository.saveNote(latest)
+                    pendingSaveJobs.remove(noteId)
+                }
+            }
         }
     }
 
