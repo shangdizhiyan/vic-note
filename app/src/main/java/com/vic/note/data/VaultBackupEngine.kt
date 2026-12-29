@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
 @Serializable
 data class VaultBackupManifest(
     val version: Int = 1,
-    val appVersion: String = "0.8.0",
+    val appVersion: String = "0.8.1",
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val noteCount: Int = 0
 )

@@ -173,24 +173,6 @@ fun DrawingPreviewCanvas(
             }
         }
     }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("清空当前涂鸦画板？", fontWeight = FontWeight.Black) },
-            text = { Text("将清除全部 ${committedStrokes.size} 笔手绘内容（清空前未点保存可直接退出放弃）。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    committedStrokes.clear()
-                    redoStrokes.clear()
-                    showClearConfirm = false
-                }) { Text("确认清空", color = palette.starRed, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("取消") }
-            }
-        )
-    }
 }
 
 @Composable

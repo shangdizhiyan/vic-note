@@ -2,9 +2,9 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.8.0`)
+## Highlights (`v0.8.1`)
 
-### Security, Reliability & Full Data Sovereignty (`v0.8.0` New!)
+### Security, Reliability & Full Data Sovereignty (`v0.8.1` New!)
 - **Full-Vault Backup & Smart Restore (`.zip`)**: One-tap archive of every note, category, and offline attachment into a portable ZIP file, with timestamp-aware smart merge & automatic cross-device attachment path relocation on restore.
 - **Recycle Bin (Soft Delete & Restore)**: Deleted notes move safely into the Trash Bin (cancelling active alarms automatically) with one-tap restore or permanent wipe.
 - **Zero-Leak Privacy Shield + Change PIN**: PIN-locked notes are shielded from leaking body text, tags, or media thumbnails across Radar Search, Media Vault, Random Review, and Long-Press Export/Delete; added full Change-PIN workflow.
