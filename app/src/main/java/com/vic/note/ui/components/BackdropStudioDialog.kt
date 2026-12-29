@@ -134,7 +134,7 @@ fun BackdropStudioDialog(
                         Slider(
                             value = config.opacity,
                             onValueChange = onOpacityChange,
-                            valueRange = 0.15f..0.88f,
+                            valueRange = 0.08f..0.85f,
                             colors = SliderDefaults.colors(
                                 thumbColor = palette.gokuOrange,
                                 activeTrackColor = palette.gokuOrange

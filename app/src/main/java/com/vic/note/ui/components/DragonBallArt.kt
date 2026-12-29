@@ -3,18 +3,17 @@ package com.vic.note.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,28 +36,26 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Pure vector-drawn 1..7 star Dragon Ball emblem (original procedural art, zero copyrighted assets).
+ * Refined procedural 1..7 star Dragon Ball emblem with delicate warm rim & soft specular glow.
  */
 @Composable
 fun DragonBallBadge(
     stars: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 32.dp
+    size: Dp = 28.dp
 ) {
     val clamped = stars.coerceIn(1, 7)
-    val palette = LocalDragonPalette.current
 
     Canvas(modifier = modifier.size(size)) {
         val radius = this.size.minDimension / 2f
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
 
-        // Glowing golden-orange orb
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFFFE57F),
-                    Color(0xFFFFB300),
-                    Color(0xFFFF6D00)
+                    Color(0xFFFFE794),
+                    Color(0xFFF6B024),
+                    Color(0xFFE06814)
                 ),
                 center = Offset(center.x - radius * 0.25f, center.y - radius * 0.25f),
                 radius = radius * 1.25f
@@ -67,22 +64,19 @@ fun DragonBallBadge(
             center = center
         )
 
-        // Comic ink rim
         drawCircle(
-            color = palette.inkBorder,
+            color = Color(0xFF9A3D08).copy(alpha = 0.35f),
             radius = radius * 0.94f,
             center = center,
-            style = Stroke(width = radius * 0.11f)
+            style = Stroke(width = (radius * 0.08f).coerceAtLeast(1f))
         )
 
-        // Glossy specular highlight
         drawCircle(
-            color = Color.White.copy(alpha = 0.55f),
-            radius = radius * 0.22f,
-            center = Offset(center.x - radius * 0.32f, center.y - radius * 0.34f)
+            color = Color.White.copy(alpha = 0.45f),
+            radius = radius * 0.20f,
+            center = Offset(center.x - radius * 0.30f, center.y - radius * 0.32f)
         )
 
-        // Star layout coordinates in normalized [-1, 1] orb space
         val coords: List<Pair<Float, Float>> = when (clamped) {
             1 -> listOf(0f to 0f)
             2 -> listOf(-0.28f to -0.15f, 0.28f to 0.15f)
@@ -104,16 +98,16 @@ fun DragonBallBadge(
         }
 
         val starRadius = when {
-            clamped <= 2 -> radius * 0.25f
-            clamped <= 4 -> radius * 0.20f
-            else -> radius * 0.16f
+            clamped <= 2 -> radius * 0.24f
+            clamped <= 4 -> radius * 0.19f
+            else -> radius * 0.15f
         }
 
         coords.forEach { (nx, ny) ->
             drawFivePointStar(
                 center = Offset(center.x + nx * radius, center.y + ny * radius),
                 outerRadius = starRadius,
-                color = palette.starRed
+                color = Color(0xFFC82820)
             )
         }
     }
@@ -138,51 +132,45 @@ private fun DrawScope.drawFivePointStar(
 }
 
 /**
- * Pure vector Dragon Radar badge for search & header accents.
+ * Clean minimalist Dragon Radar badge.
  */
 @Composable
 fun DragonRadarIcon(
     modifier: Modifier = Modifier,
-    size: Dp = 28.dp
+    size: Dp = 26.dp
 ) {
     val palette = LocalDragonPalette.current
     Canvas(modifier = modifier.size(size)) {
         val r = this.size.minDimension / 2f
         val c = Offset(this.size.width / 2f, this.size.height / 2f)
 
-        drawCircle(color = Color(0xFF0A3D2C), radius = r * 0.92f, center = c)
+        drawCircle(color = Color(0xFF10382A), radius = r * 0.92f, center = c)
         drawCircle(
-            color = palette.radarGreen,
-            radius = r * 0.62f,
+            color = palette.radarGreen.copy(alpha = 0.85f),
+            radius = r * 0.60f,
             center = c,
-            style = Stroke(width = 1.5f)
+            style = Stroke(width = 1.2f)
         )
         drawLine(
-            color = palette.radarGreen.copy(alpha = 0.55f),
-            start = Offset(c.x - r * 0.85f, c.y),
-            end = Offset(c.x + r * 0.85f, c.y),
-            strokeWidth = 1.5f
+            color = palette.radarGreen.copy(alpha = 0.40f),
+            start = Offset(c.x - r * 0.82f, c.y),
+            end = Offset(c.x + r * 0.82f, c.y),
+            strokeWidth = 1.1f
         )
         drawLine(
-            color = palette.radarGreen.copy(alpha = 0.55f),
-            start = Offset(c.x, c.y - r * 0.85f),
-            end = Offset(c.x, c.y + r * 0.85f),
-            strokeWidth = 1.5f
+            color = palette.radarGreen.copy(alpha = 0.40f),
+            start = Offset(c.x, c.y - r * 0.82f),
+            end = Offset(c.x, c.y + r * 0.82f),
+            strokeWidth = 1.1f
         )
-        drawCircle(
-            color = palette.inkBorder,
-            radius = r * 0.92f,
-            center = c,
-            style = Stroke(width = 2.2f)
-        )
-        // Radar blip dots
-        drawCircle(color = Color(0xFFFFD60A), radius = r * 0.14f, center = Offset(c.x + r * 0.30f, c.y - r * 0.25f))
-        drawCircle(color = Color(0xFFFFD60A), radius = r * 0.11f, center = Offset(c.x - r * 0.28f, c.y + r * 0.28f))
+        drawCircle(color = Color(0xFFF6C445), radius = r * 0.13f, center = Offset(c.x + r * 0.28f, c.y - r * 0.24f))
+        drawCircle(color = Color(0xFFF6C445), radius = r * 0.10f, center = Offset(c.x - r * 0.26f, c.y + r * 0.26f))
     }
 }
 
 /**
- * Manga-panel styled card with crisp border and offset shadow.
+ * Craft / Apple Notes inspired fine-paper surface card.
+ * Whisper-thin 0.7dp hairline border, soft natural elevation, generous breathing padding.
  */
 @Composable
 fun MangaCard(
@@ -193,35 +181,29 @@ fun MangaCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalDragonPalette.current
-    val shape = RoundedCornerShape(16.dp)
-    val bg = containerColor ?: palette.cardSurface.copy(alpha = if (palette.isDark) 0.78f else 0.84f)
-    val stroke = borderColor ?: palette.inkBorder
+    val shape = RoundedCornerShape(18.dp)
+    val bg = containerColor ?: palette.cardSurface.copy(alpha = if (palette.isDark) 0.90f else 0.94f)
+    val stroke = borderColor?.copy(alpha = if (palette.isDark) 0.45f else 0.35f) ?: palette.inkBorder
 
-    Box(modifier = modifier) {
-        // Hard comic offset shadow layer
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 3.dp, y = 4.dp)
-                .clip(shape)
-                .background(palette.hardShadow.copy(alpha = if (palette.isDark) 0.55f else 0.18f))
+    Surface(
+        shape = shape,
+        color = bg,
+        shadowElevation = if (palette.isDark) 1.dp else 2.dp,
+        tonalElevation = 0.dp,
+        border = BorderStroke(if (borderColor != null) 1.dp else 0.7.dp, stroke),
+        modifier = modifier
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            content = content
         )
-        Surface(
-            shape = shape,
-            color = bg,
-            border = BorderStroke(if (borderColor != null) 2.dp else 1.5.dp, stroke),
-            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                content = content
-            )
-        }
     }
 }
 
 /**
- * Capsule pill badge inspired by Hoi-Poi Capsules.
+ * Soft minimalist tag/badge pill without harsh heavy borders.
  */
 @Composable
 fun CapsulePill(
@@ -236,23 +218,22 @@ fun CapsulePill(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(shape)
-            .background(accentColor.copy(alpha = if (palette.isDark) 0.22f else 0.14f))
-            .border(1.2.dp, accentColor.copy(alpha = 0.85f), shape)
+            .background(accentColor.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(5.dp)
                 .clip(shape)
-                .background(accentColor)
+                .background(accentColor.copy(alpha = 0.85f))
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            color = if (palette.isDark) accentColor.copy(alpha = 0.95f) else palette.inkBorder,
+            color = if (palette.isDark) accentColor.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
     }

@@ -207,161 +207,159 @@ fun NoteEditorScreen(
     }
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = paperColor.cardColor(palette.isDark).copy(alpha = if (palette.isDark) 0.76f else 0.82f),
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = palette.kameBlue.copy(alpha = 0.95f),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { showStarPicker = true }
-                    ) {
-                        DragonBallBadge(stars = note.starCount, size = 28.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "${currentLevel.ballName}·${currentLevel.rankTitle}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.dragonGold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "背景：$activeFighterName（点此调重要度）",
-                                fontSize = 10.sp,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+            Column {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = paperColor.cardColor(palette.isDark).copy(alpha = if (palette.isDark) 0.94f else 0.96f),
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                         }
-                    }
-                },
-                actions = {
-                    // Explicit Save Status Pill Button
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (hasUnsavedChanges) palette.gokuOrange else palette.radarGreen.copy(alpha = 0.25f),
-                        border = BorderStroke(
-                            1.2.dp,
-                            if (hasUnsavedChanges) Color.White else palette.radarGreen
-                        ),
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .clickable(onClick = onSaveExplicitly)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    },
+                    title = {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.paperBackground.copy(alpha = if (palette.isDark) 0.55f else 0.85f),
+                            border = BorderStroke(0.7.dp, palette.inkBorder),
+                            modifier = Modifier.clickable { showStarPicker = true }
                         ) {
-                            Icon(
-                                imageVector = if (hasUnsavedChanges) Icons.Default.Save else Icons.Default.Check,
-                                contentDescription = "保存笔记",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (hasUnsavedChanges) "保存" else "已保存",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                DragonBallBadge(stars = note.starCount, size = 18.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "${currentLevel.ballName} · ${currentLevel.rankTitle}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
+                    },
+                    actions = {
+                        // Refined minimalist Save Status Pill
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (hasUnsavedChanges) palette.gokuOrange else palette.radarGreen.copy(alpha = 0.14f),
+                            border = if (hasUnsavedChanges) null else BorderStroke(0.7.dp, palette.radarGreen.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clickable(onClick = onSaveExplicitly)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (hasUnsavedChanges) Icons.Default.Save else Icons.Default.Check,
+                                    contentDescription = "保存笔记",
+                                    tint = if (hasUnsavedChanges) Color.White else palette.radarGreen,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (hasUnsavedChanges) "保存" else "已保存",
+                                    color = if (hasUnsavedChanges) Color.White else palette.radarGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
 
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作", tint = Color.White)
-                        }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("导出 PDF / MD / HTML / TXT / ZIP", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, tint = palette.gokuOrange) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onOpenExportCenter()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("一键生成整篇思维导图", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null, tint = palette.capsuleCyan) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onGeneratePanoramicMindMap()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (note.pinned) "取消置顶" else "置顶胶囊", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.radarGreen) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onTogglePin()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("设置定时提醒闹钟", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, tint = palette.gokuOrange) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showReminderDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (note.locked) "解除隐私密码锁" else "给这篇笔记加密码锁", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = palette.starRed) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onRequestToggleLock()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("龙珠人物背景工坊", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.Wallpaper, contentDescription = null, tint = palette.dragonGold) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onOpenBackdropStudio()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("复制胶囊副本", fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, tint = palette.kameBlue) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onDuplicateNote()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("移入回收站（可恢复）", color = palette.starRed, fontWeight = FontWeight.Bold) },
-                                leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.starRed) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showDeleteConfirm = true
-                                }
-                            )
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("导出 PDF / MD / HTML / TXT / ZIP", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, tint = palette.gokuOrange) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onOpenExportCenter()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("一键生成整篇思维导图", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null, tint = palette.capsuleCyan) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onGeneratePanoramicMindMap()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (note.pinned) "取消置顶" else "置顶笔记", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = palette.radarGreen) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onTogglePin()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("设置定时提醒闹钟", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, tint = palette.gokuOrange) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showReminderDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (note.locked) "解除隐私密码锁" else "给这篇笔记加密码锁", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = palette.starRed) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onRequestToggleLock()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("氛围壁纸与背景工坊", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.Wallpaper, contentDescription = null, tint = palette.dragonGold) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onOpenBackdropStudio()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("复制笔记副本", fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, tint = palette.kameBlue) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onDuplicateNote()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("移入回收站（可恢复）", color = palette.starRed, fontWeight = FontWeight.Medium) },
+                                    leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.starRed) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
                         }
                     }
-                }
-            )
+                )
+                HorizontalDivider(thickness = 0.6.dp, color = palette.inkBorder)
+            }
         },
         bottomBar = {
             Surface(
-                color = palette.cardSurface,
-                border = BorderStroke(1.5.dp, palette.inkBorder),
-                shadowElevation = 8.dp
+                color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.96f else 0.98f),
+                border = BorderStroke(0.6.dp, palette.inkBorder),
+                shadowElevation = 4.dp
             ) {
                 Column(
                     modifier = Modifier.windowInsetsPadding(
@@ -956,9 +954,9 @@ private fun InsertActionChip(
 ) {
     val palette = LocalDragonPalette.current
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = accent.copy(alpha = if (palette.isDark) 0.25f else 0.13f),
-        border = BorderStroke(1.3.dp, accent),
+        shape = RoundedCornerShape(10.dp),
+        color = palette.paperBackground.copy(alpha = if (palette.isDark) 0.72f else 0.90f),
+        border = BorderStroke(0.7.dp, palette.inkBorder),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Row(
@@ -970,8 +968,8 @@ private fun InsertActionChip(
             Text(
                 text = label,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (palette.isDark) Color.White else palette.inkBorder
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
             )
         }
     }
@@ -1017,6 +1015,64 @@ private fun BlockCardItem(
         BlockType.VIDEO -> (if (block.isRemote) "网络视频" else "本地视频") to palette.starRed
         BlockType.LOCAL_FILE -> "本地文件附件" to palette.dragonGold
         BlockType.WEB_RESOURCE -> "网络文件 / 链接" to palette.capsuleCyan
+    }
+
+    // Distraction-free fine-paper writing canvas for plain TEXT blocks
+    if (block.type == BlockType.TEXT) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = cardPaperColor,
+            border = BorderStroke(0.6.dp, palette.inkBorder.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                if (canMoveUp || canMoveDown) {
+                    Row(
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (canMoveUp) {
+                            IconButton(onClick = onMoveUp, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Default.ArrowUpward, contentDescription = "上移", tint = palette.mutedText.copy(alpha = 0.65f), modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        if (canMoveDown) {
+                            IconButton(onClick = onMoveDown, modifier = Modifier.size(26.dp)) {
+                                Icon(Icons.Default.ArrowDownward, contentDescription = "下移", tint = palette.mutedText.copy(alpha = 0.65f), modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "删除块", tint = palette.mutedText.copy(alpha = 0.55f), modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = block.text,
+                    onValueChange = onTextChange,
+                    placeholder = {
+                        Text(
+                            text = "开始书写... 输入 [[笔记名]] 自动建立双向链接",
+                            color = palette.mutedText.copy(alpha = 0.65f),
+                            fontSize = 15.sp
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 25.sp
+                    ),
+                    minLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        return
     }
 
     MangaCard(containerColor = cardPaperColor, modifier = Modifier.fillMaxWidth()) {

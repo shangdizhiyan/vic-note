@@ -109,28 +109,27 @@ fun RadarScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Header
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            DragonRadarIcon(size = 32.dp)
+            DragonRadarIcon(size = 28.dp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("龙珠雷达", fontWeight = FontWeight.Black, fontSize = 22.sp)
-                Text("全域搜索 · 七星矩阵 · 万能文件柜", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.radarGreen)
+                Text("雷达发现", fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                Text("全域搜索 · 重要度矩阵 · 文件柜", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
             }
         }
 
-        // Radar Search Box
+        // Minimalist Radar Search Box
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = onSearchChange,
             singleLine = true,
-            placeholder = { Text("搜标题 / 正文 / 待办 / 文件名 / 网址...", fontSize = 13.sp, color = palette.mutedText) },
-            leadingIcon = { DragonRadarIcon(size = 24.dp) },
+            placeholder = { Text("搜标题、正文、待办、文件名或网址...", fontSize = 13.5.sp, color = palette.mutedText) },
+            leadingIcon = { DragonRadarIcon(size = 22.dp) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onSearchChange("") }) {
@@ -140,14 +139,14 @@ fun RadarScreen(
             },
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = palette.cardSurface.copy(alpha = 0.86f),
-                unfocusedContainerColor = palette.cardSurface.copy(alpha = 0.80f),
-                focusedBorderColor = palette.radarGreen,
-                unfocusedBorderColor = palette.inkBorder.copy(alpha = 0.65f)
+                focusedContainerColor = palette.cardSurface.copy(alpha = 0.94f),
+                unfocusedContainerColor = palette.cardSurface.copy(alpha = 0.88f),
+                focusedBorderColor = palette.gokuOrange,
+                unfocusedBorderColor = palette.inkBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 20.dp)
                 .focusRequester(searchFocusRequester)
         )
 

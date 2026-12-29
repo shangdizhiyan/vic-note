@@ -22,18 +22,19 @@ enum class DragonFighterTheme(
     val secondaryAura: Color,
     @DrawableRes val drawableRes: Int
 ) {
-    GOKU("悟空", "龟派武道 · 冲锋气焰", Color(0xFFFF6B00), Color(0xFFFFC300), R.drawable.bg_goku),
-    VEGETA("贝吉塔", "赛亚王子 · 皇家雷电", Color(0xFF1D4ED8), Color(0xFF38BDF8), R.drawable.bg_vegeta),
-    PICCOLO("短笛", "那美克星 · 冷静冥想", Color(0xFF00A86B), Color(0xFF7C3AED), R.drawable.bg_piccolo),
-    GOHAN("超二悟饭", "超二觉醒 · 闪电爆发", Color(0xFF6D28D9), Color(0xFFFACC15), R.drawable.bg_gohan),
-    TRUNKS("特兰克斯", "未来之剑 · 时空落日", Color(0xFF8B5CF6), Color(0xFF38BDF8), R.drawable.bg_trunks),
-    BULMA("布尔玛", "万能胶囊 · 龙珠雷达", Color(0xFF0096C7), Color(0xFF00E08A), R.drawable.bg_bulma),
-    SHENRON("神龙", "七珠齐聚 · 至高必达", Color(0xFF059669), Color(0xFFFFB703), R.drawable.bg_shenron)
+    GOKU("悟空", "龟派武道 · 冲锋气焰", Color(0xFFE06319), Color(0xFFE9B949), R.drawable.bg_goku),
+    VEGETA("贝吉塔", "赛亚王子 · 皇家雷电", Color(0xFF2C4A7A), Color(0xFF58B4D9), R.drawable.bg_vegeta),
+    PICCOLO("短笛", "那美克星 · 冷静冥想", Color(0xFF1F8A61), Color(0xFF7C5CBF), R.drawable.bg_piccolo),
+    GOHAN("超二悟饭", "超二觉醒 · 闪电爆发", Color(0xFF6B4EA8), Color(0xFFE3B34C), R.drawable.bg_gohan),
+    TRUNKS("特兰克斯", "未来之剑 · 时空落日", Color(0xFF7A63B8), Color(0xFF58B4D9), R.drawable.bg_trunks),
+    BULMA("布尔玛", "万能胶囊 · 龙珠雷达", Color(0xFF217CA3), Color(0xFF34C78B), R.drawable.bg_bulma),
+    SHENRON("神龙", "七珠齐聚 · 至高必达", Color(0xFF1F8A61), Color(0xFFC88A16), R.drawable.bg_shenron)
 }
 
 /**
- * Full-screen high-definition anime Dragon Ball character wallpaper engine with smooth crossfade.
- * Uses real anime character illustrations (built-in 7 HD wallpapers + optional user gallery pack).
+ * Ambient Fine-Paper Wallpaper Layer.
+ * Keeps character artwork softly veiled behind a top-and-bottom paper gradient so
+ * headers, notes, and floating navigation always read with museum-grade clarity.
  */
 @Composable
 fun DragonCharacterBackdrop(
@@ -43,13 +44,13 @@ fun DragonCharacterBackdrop(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDragonPalette.current
-    val safeOpacity = opacity.coerceIn(0.15f, 0.88f)
+    val safeOpacity = opacity.coerceIn(0.08f, 0.85f)
     val transitionKey = if (!customImagePath.isNullOrBlank()) "custom:$customImagePath" else "art:${fighter.name}"
 
     Box(modifier = modifier.fillMaxSize().background(palette.paperBackground)) {
         Crossfade(
             targetState = transitionKey,
-            animationSpec = tween(durationMillis = 450),
+            animationSpec = tween(durationMillis = 480),
             label = "dragon_hd_backdrop_crossfade"
         ) { key ->
             val model: Any = if (key.startsWith("custom:")) {
@@ -67,15 +68,18 @@ fun DragonCharacterBackdrop(
                     alpha = safeOpacity,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Gentle readability gradient so notes stay crisp without hiding the artwork
+                // Soft fine-paper atmospheric veil: stronger at top header & bottom dock for effortless legibility
+                val base = palette.paperBackground
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    palette.paperBackground.copy(alpha = if (palette.isDark) 0.20f else 0.14f),
-                                    palette.paperBackground.copy(alpha = if (palette.isDark) 0.36f else 0.24f)
+                                colorStops = arrayOf(
+                                    0.00f to base.copy(alpha = if (palette.isDark) 0.78f else 0.82f),
+                                    0.22f to base.copy(alpha = if (palette.isDark) 0.42f else 0.46f),
+                                    0.72f to base.copy(alpha = if (palette.isDark) 0.48f else 0.52f),
+                                    1.00f to base.copy(alpha = if (palette.isDark) 0.84f else 0.88f)
                                 )
                             )
                         )

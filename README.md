@@ -2,9 +2,14 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v0.8.1`)
+## Highlights (`v0.9.0`)
 
-### Security, Reliability & Full Data Sovereignty (`v0.8.1` New!)
+### Minimalist Fine-Paper UI Redesign (`v0.9.0` New!)
+- **Craft / Apple Notes / Flomo Inspired Fine-Paper System**: Warm ivory paper canvas (`#FAF8F4`) & deep obsidian dark canvas (`#111317`), whisper-thin `0.7dp` hairline borders, soft elevation, Morandi pastel note papers, and restrained typography hierarchy.
+- **Immersive Edge-to-Edge & Floating Pill Dock**: True transparent edge-to-edge status/navigation bars adapting to Light/Dark mode, floating capsule bottom dock, minimalist `+` button, and smooth `AnimatedContent` transitions across tabs & editor.
+- **Distraction-Free Paper Editor**: Replaced heavy dark header bar with a seamless paper-matched top bar; plain text blocks shed outer chrome for calm long-form writing; ambient wallpaper softly veiled top/bottom (with 1-tap Pure Paper toggle).
+
+### Security, Reliability & Full Data Sovereignty (`v0.8.1`)
 - **Full-Vault Backup & Smart Restore (`.zip`)**: One-tap archive of every note, category, and offline attachment into a portable ZIP file, with timestamp-aware smart merge & automatic cross-device attachment path relocation on restore.
 - **Recycle Bin (Soft Delete & Restore)**: Deleted notes move safely into the Trash Bin (cancelling active alarms automatically) with one-tap restore or permanent wipe.
 - **Zero-Leak Privacy Shield + Change PIN**: PIN-locked notes are shielded from leaking body text, tags, or media thumbnails across Radar Search, Media Vault, Random Review, and Long-Press Export/Delete; added full Change-PIN workflow.

@@ -30,92 +30,102 @@ data class DragonPalette(
     val isDark: Boolean
 )
 
+/**
+ * Minimalist Fine-Paper Light Palette (Craft / Apple Notes / Flomo inspired).
+ * Warm ivory paper canvas, whisper-thin hairline borders, restrained Dragon Ball amber accent.
+ */
 val LightDragonPalette = DragonPalette(
-    gokuOrange = Color(0xFFFF6B00),
-    kameBlue = Color(0xFF142850),
-    dragonGold = Color(0xFFFFB703),
-    starRed = Color(0xFFD91E18),
-    radarGreen = Color(0xFF00A86B),
-    capsuleCyan = Color(0xFF0096C7),
-    inkBorder = Color(0xFF1B1B24),
-    hardShadow = Color(0xFF142850),
-    paperBackground = Color(0xFFFFF8EE),
+    gokuOrange = Color(0xFFE06319),
+    kameBlue = Color(0xFF2C4A7A),
+    dragonGold = Color(0xFFC88A16),
+    starRed = Color(0xFFCC3B33),
+    radarGreen = Color(0xFF1F8A61),
+    capsuleCyan = Color(0xFF217CA3),
+    inkBorder = Color(0xFFE4DED5),
+    hardShadow = Color(0xFF1C1917),
+    paperBackground = Color(0xFFFAF8F4),
     cardSurface = Color(0xFFFFFFFF),
-    mutedText = Color(0xFF5A6275),
+    mutedText = Color(0xFF78716C),
     isDark = false
 )
 
+/**
+ * Minimalist Obsidian-Ink Dark Palette.
+ * Deep charcoal paper canvas, subtle elevated slate cards, soft warm off-white typography.
+ */
 val DarkDragonPalette = DragonPalette(
-    gokuOrange = Color(0xFFFF8524),
-    kameBlue = Color(0xFF284B8C),
-    dragonGold = Color(0xFFFFC933),
-    starRed = Color(0xFFFF3B30),
-    radarGreen = Color(0xFF00E08A),
-    capsuleCyan = Color(0xFF38BDF8),
-    inkBorder = Color(0xFF3C4A6B),
-    hardShadow = Color(0xFF050811),
-    paperBackground = Color(0xFF0D1321),
-    cardSurface = Color(0xFF161F33),
-    mutedText = Color(0xFF9AA8C7),
+    gokuOrange = Color(0xFFF0803C),
+    kameBlue = Color(0xFF5B82C2),
+    dragonGold = Color(0xFFE3B34C),
+    starRed = Color(0xFFE55B54),
+    radarGreen = Color(0xFF34C78B),
+    capsuleCyan = Color(0xFF58B4D9),
+    inkBorder = Color(0xFF2A2F3A),
+    hardShadow = Color(0xFF000000),
+    paperBackground = Color(0xFF111317),
+    cardSurface = Color(0xFF191C22),
+    mutedText = Color(0xFF8C929F),
     isDark = true
 )
 
 val LocalDragonPalette = staticCompositionLocalOf { LightDragonPalette }
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFFF6B00),
+    primary = Color(0xFFE06319),
     onPrimary = Color.White,
-    secondary = Color(0xFF142850),
+    secondary = Color(0xFF2C4A7A),
     onSecondary = Color.White,
-    tertiary = Color(0xFF00A86B),
+    tertiary = Color(0xFF1F8A61),
     onTertiary = Color.White,
-    background = Color(0xFFFFF8EE),
-    onBackground = Color(0xFF161820),
+    background = Color(0xFFFAF8F4),
+    onBackground = Color(0xFF1C1917),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF161820),
-    surfaceVariant = Color(0xFFF3E8D8),
-    onSurfaceVariant = Color(0xFF4F5668),
-    outline = Color(0xFF1B1B24)
+    onSurface = Color(0xFF1C1917),
+    surfaceVariant = Color(0xFFF2EEE7),
+    onSurfaceVariant = Color(0xFF6B655F),
+    outline = Color(0xFFE4DED5)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFF8524),
+    primary = Color(0xFFF0803C),
     onPrimary = Color(0xFF1A0D00),
-    secondary = Color(0xFF3B66B8),
+    secondary = Color(0xFF5B82C2),
     onSecondary = Color.White,
-    tertiary = Color(0xFF00E08A),
-    onTertiary = Color(0xFF002114),
-    background = Color(0xFF0D1321),
-    onBackground = Color(0xFFF3F6FC),
-    surface = Color(0xFF161F33),
-    onSurface = Color(0xFFF3F6FC),
-    surfaceVariant = Color(0xFF1F2B44),
-    onSurfaceVariant = Color(0xFFA9B7D4),
-    outline = Color(0xFF3C4A6B)
+    tertiary = Color(0xFF34C78B),
+    onTertiary = Color(0xFF062116),
+    background = Color(0xFF111317),
+    onBackground = Color(0xFFF2EFEA),
+    surface = Color(0xFF191C22),
+    onSurface = Color(0xFFF2EFEA),
+    surfaceVariant = Color(0xFF22262E),
+    onSurfaceVariant = Color(0xFFA0A6B4),
+    outline = Color(0xFF2A2F3A)
 )
 
 private val VicNoteTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Black,
-        fontSize = 22.sp,
-        letterSpacing = 0.2.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 23.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.3).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 17.sp,
-        lineHeight = 23.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.1).sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 22.sp
+        lineHeight = 24.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp
     )
 )

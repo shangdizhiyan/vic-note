@@ -8,13 +8,22 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,15 +36,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -82,10 +97,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         handleIncomingIntent(intent)
 
         setContent {
             val state by vm.uiState.collectAsState()
+
+            LaunchedEffect(state.darkTheme) {
+                if (state.darkTheme) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    )
+                } else {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        navigationBarStyle = SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    )
+                }
+            }
             var showBackdropStudio by remember { mutableStateOf(false) }
             var showCapsuleLauncher by remember { mutableStateOf(false) }
             var showTrashBin by remember { mutableStateOf(false) }
@@ -125,8 +161,12 @@ class MainActivity : ComponentActivity() {
             VicNoteTheme(darkTheme = state.darkTheme) {
                 val palette = LocalDragonPalette.current
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Full-screen HD Dragon Ball Character Wallpaper Layer
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.paperBackground)
+                ) {
+                    // Ambient Fine-Paper Dragon Ball Wallpaper Layer
                     if (state.backdropConfig.enabled) {
                         DragonCharacterBackdrop(
                             fighter = state.activeFighter,
@@ -135,143 +175,160 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    val activeNote = state.activeNote
-                    if (activeNote != null) {
-                        BackHandler { vm.navigateBackFromEditor() }
-                        NoteEditorScreen(
-                            note = activeNote,
-                            categories = state.easyPrefs.categories,
-                            activeFighterName = state.activeFighter.displayName,
-                            hasUnsavedChanges = state.hasUnsavedChanges,
-                            outgoingLinks = state.activeOutgoingLinks,
-                            backlinks = state.activeBacklinks,
-                            busyMessage = state.busyMessage,
-                            onBack = vm::navigateBackFromEditor,
-                            onSaveExplicitly = vm::saveActiveNoteExplicitly,
-                            onTitleChange = vm::updateActiveTitle,
-                            onStarCountChange = vm::updateActiveStarCount,
-                            onCategoryChange = vm::updateActiveCategory,
-                            onPaperColorChange = vm::updateActivePaperColor,
-                            onSetReminder = ::scheduleReminderWithPermission,
-                            onClearReminder = vm::clearActiveReminder,
-                            onRequestToggleLock = { vm.requestToggleLockForNote(activeNote.id) },
-                            onOpenBackdropStudio = { showBackdropStudio = true },
-                            onTogglePin = { vm.togglePin(activeNote.id) },
-                            onDuplicateNote = vm::duplicateActiveNote,
-                            onOpenExportCenter = { vm.requestExportNote(activeNote.id) },
-                            onGeneratePanoramicMindMap = vm::generatePanoramicMindMapForActiveNote,
-                            onDeleteNote = { vm.requestMoveNoteToTrash(activeNote.id) },
-                            onAddTag = vm::addTagToActive,
-                            onRemoveTag = vm::removeTagFromActive,
-                            onAddTextBlock = vm::addTextBlock,
-                            onAddChecklistBlock = vm::addChecklistBlock,
-                            onAddToggleBlock = vm::addToggleBlock,
-                            onAddCalloutBlock = vm::addCalloutBlock,
-                            onAddCodeBlock = vm::addCodeBlock,
-                            onAddMindMapBlock = vm::addMindMapBlock,
-                            onAddDrawingBlock = vm::addDrawingBlock,
-                            onUpdateBlockText = vm::updateBlockText,
-                            onUpdateBlockDisplayName = vm::updateBlockDisplayName,
-                            onUpdateMindMapRoot = vm::updateMindMapRoot,
-                            onUpdateDrawingStrokes = vm::updateDrawingStrokes,
-                            onAddChecklistItem = vm::addChecklistItem,
-                            onToggleChecklistItem = vm::toggleChecklistItem,
-                            onUpdateChecklistItemText = vm::updateChecklistItemText,
-                            onDeleteChecklistItem = vm::deleteChecklistItem,
-                            onMoveBlock = vm::moveBlock,
-                            onDeleteBlock = vm::deleteBlock,
-                            onPickLocalUri = vm::addLocalUri,
-                            onAddWebUrl = vm::addWebUrl,
-                            onCacheBlock = vm::cacheBlockIntoCapsule,
-                            onOpenExternal = vm::openExternal,
-                            onOpenOrCreateWikiLink = vm::openOrCreateNoteByTitle,
-                            onOpenBacklinkNote = { id -> vm.openNote(id, pushCurrentToStack = true) },
-                            onLoadTextPreview = vm::loadTextFileFullPreview
-                        )
-                    } else {
-                        // Return to Home tab first before exiting app
-                        BackHandler(enabled = state.selectedTab != MainTab.CAPSULES) {
-                            vm.selectTab(MainTab.CAPSULES)
-                        }
+                    AnimatedContent(
+                        targetState = state.activeNote != null,
+                        transitionSpec = {
+                            if (targetState) {
+                                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 18 }) togetherWith fadeOut(tween(150))
+                            } else {
+                                fadeIn(tween(200)) togetherWith fadeOut(tween(160))
+                            }
+                        },
+                        label = "editor_home_transition"
+                    ) { isEditorOpen ->
+                        val activeNote = state.activeNote
+                        if (isEditorOpen && activeNote != null) {
+                            BackHandler { vm.navigateBackFromEditor() }
+                            NoteEditorScreen(
+                                note = activeNote,
+                                categories = state.easyPrefs.categories,
+                                activeFighterName = state.activeFighter.displayName,
+                                hasUnsavedChanges = state.hasUnsavedChanges,
+                                outgoingLinks = state.activeOutgoingLinks,
+                                backlinks = state.activeBacklinks,
+                                busyMessage = state.busyMessage,
+                                onBack = vm::navigateBackFromEditor,
+                                onSaveExplicitly = vm::saveActiveNoteExplicitly,
+                                onTitleChange = vm::updateActiveTitle,
+                                onStarCountChange = vm::updateActiveStarCount,
+                                onCategoryChange = vm::updateActiveCategory,
+                                onPaperColorChange = vm::updateActivePaperColor,
+                                onSetReminder = ::scheduleReminderWithPermission,
+                                onClearReminder = vm::clearActiveReminder,
+                                onRequestToggleLock = { vm.requestToggleLockForNote(activeNote.id) },
+                                onOpenBackdropStudio = { showBackdropStudio = true },
+                                onTogglePin = { vm.togglePin(activeNote.id) },
+                                onDuplicateNote = vm::duplicateActiveNote,
+                                onOpenExportCenter = { vm.requestExportNote(activeNote.id) },
+                                onGeneratePanoramicMindMap = vm::generatePanoramicMindMapForActiveNote,
+                                onDeleteNote = { vm.requestMoveNoteToTrash(activeNote.id) },
+                                onAddTag = vm::addTagToActive,
+                                onRemoveTag = vm::removeTagFromActive,
+                                onAddTextBlock = vm::addTextBlock,
+                                onAddChecklistBlock = vm::addChecklistBlock,
+                                onAddToggleBlock = vm::addToggleBlock,
+                                onAddCalloutBlock = vm::addCalloutBlock,
+                                onAddCodeBlock = vm::addCodeBlock,
+                                onAddMindMapBlock = vm::addMindMapBlock,
+                                onAddDrawingBlock = vm::addDrawingBlock,
+                                onUpdateBlockText = vm::updateBlockText,
+                                onUpdateBlockDisplayName = vm::updateBlockDisplayName,
+                                onUpdateMindMapRoot = vm::updateMindMapRoot,
+                                onUpdateDrawingStrokes = vm::updateDrawingStrokes,
+                                onAddChecklistItem = vm::addChecklistItem,
+                                onToggleChecklistItem = vm::toggleChecklistItem,
+                                onUpdateChecklistItemText = vm::updateChecklistItemText,
+                                onDeleteChecklistItem = vm::deleteChecklistItem,
+                                onMoveBlock = vm::moveBlock,
+                                onDeleteBlock = vm::deleteBlock,
+                                onPickLocalUri = vm::addLocalUri,
+                                onAddWebUrl = vm::addWebUrl,
+                                onCacheBlock = vm::cacheBlockIntoCapsule,
+                                onOpenExternal = vm::openExternal,
+                                onOpenOrCreateWikiLink = vm::openOrCreateNoteByTitle,
+                                onOpenBacklinkNote = { id -> vm.openNote(id, pushCurrentToStack = true) },
+                                onLoadTextPreview = vm::loadTextFileFullPreview
+                            )
+                        } else {
+                            BackHandler(enabled = state.selectedTab != MainTab.CAPSULES) {
+                                vm.selectTab(MainTab.CAPSULES)
+                            }
 
-                        Scaffold(
-                            containerColor = Color.Transparent,
-                            floatingActionButton = {
-                                if (state.selectedTab != MainTab.SHENRON) {
-                                    DragonBallLauncherFab(
-                                        onClick = { showCapsuleLauncher = true }
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                floatingActionButton = {
+                                    if (state.selectedTab != MainTab.SHENRON) {
+                                        DragonBallLauncherFab(
+                                            onClick = { showCapsuleLauncher = true }
+                                        )
+                                    }
+                                },
+                                bottomBar = {
+                                    DragonBottomNavBar(
+                                        selectedTab = state.selectedTab,
+                                        onSelectTab = vm::selectTab
                                     )
                                 }
-                            },
-                            bottomBar = {
-                                DragonBottomNavBar(
-                                    selectedTab = state.selectedTab,
-                                    onSelectTab = vm::selectTab
-                                )
-                            }
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = innerPadding.calculateBottomPadding())
-                            ) {
-                                when (state.selectedTab) {
-                                    MainTab.CAPSULES -> HomeScreen(
-                                        state = state,
-                                        onJumpToRadarSearch = vm::jumpToRadarSearch,
-                                        onToggleMasonryGrid = vm::toggleMasonryGrid,
-                                        onOpenTrashBin = { showTrashBin = true },
-                                        onSelectSortMode = vm::setSortMode,
-                                        onSelectCategory = vm::selectCategory,
-                                        onAddCategory = vm::addCustomCategory,
-                                        onDeleteCategory = vm::deleteCustomCategory,
-                                        onCycleCharacterNow = vm::cycleCharacterNow,
-                                        onOpenNote = { vm.openNote(it) },
-                                        onTogglePin = vm::togglePin,
-                                        onRequestToggleLock = vm::requestToggleLockForNote,
-                                        onChangeNoteStar = vm::updateNoteStarCount,
-                                        onExportNote = { id -> vm.requestExportNote(id) },
-                                        onDeleteNote = vm::requestMoveNoteToTrash
-                                    )
+                            ) { innerPadding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = innerPadding.calculateBottomPadding())
+                                ) {
+                                    AnimatedContent(
+                                        targetState = state.selectedTab,
+                                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                        label = "main_tab_crossfade"
+                                    ) { tab ->
+                                        when (tab) {
+                                            MainTab.CAPSULES -> HomeScreen(
+                                                state = state,
+                                                onJumpToRadarSearch = vm::jumpToRadarSearch,
+                                                onToggleMasonryGrid = vm::toggleMasonryGrid,
+                                                onOpenTrashBin = { showTrashBin = true },
+                                                onSelectSortMode = vm::setSortMode,
+                                                onSelectCategory = vm::selectCategory,
+                                                onAddCategory = vm::addCustomCategory,
+                                                onDeleteCategory = vm::deleteCustomCategory,
+                                                onCycleCharacterNow = vm::cycleCharacterNow,
+                                                onOpenNote = { vm.openNote(it) },
+                                                onTogglePin = vm::togglePin,
+                                                onRequestToggleLock = vm::requestToggleLockForNote,
+                                                onChangeNoteStar = vm::updateNoteStarCount,
+                                                onExportNote = { id -> vm.requestExportNote(id) },
+                                                onDeleteNote = vm::requestMoveNoteToTrash
+                                            )
 
-                                    MainTab.RADAR -> RadarScreen(
-                                        state = state,
-                                        onSearchChange = vm::setSearchQuery,
-                                        onSelectStar = vm::setRadarStarFilter,
-                                        onSelectTag = vm::setRadarTagFilter,
-                                        onSelectMediaCategory = vm::setRadarMediaFilter,
-                                        onClearAllFilters = vm::clearAllRadarFilters,
-                                        onOpenNote = { vm.openNote(it) },
-                                        onOpenExternalBlock = vm::openExternal
-                                    )
+                                            MainTab.RADAR -> RadarScreen(
+                                                state = state,
+                                                onSearchChange = vm::setSearchQuery,
+                                                onSelectStar = vm::setRadarStarFilter,
+                                                onSelectTag = vm::setRadarTagFilter,
+                                                onSelectMediaCategory = vm::setRadarMediaFilter,
+                                                onClearAllFilters = vm::clearAllRadarFilters,
+                                                onOpenNote = { vm.openNote(it) },
+                                                onOpenExternalBlock = vm::openExternal
+                                            )
 
-                                    MainTab.TRAINING -> TrainingScreen(
-                                        state = state,
-                                        onOpenTodayDaily = vm::openOrCreateTodayDailyNote,
-                                        onOpenNote = { vm.openNote(it) },
-                                        onRerollRandom = vm::rerollRandomReview,
-                                        onCreateFromTemplate = vm::createNoteFromTemplate
-                                    )
+                                            MainTab.TRAINING -> TrainingScreen(
+                                                state = state,
+                                                onOpenTodayDaily = vm::openOrCreateTodayDailyNote,
+                                                onOpenNote = { vm.openNote(it) },
+                                                onRerollRandom = vm::rerollRandomReview,
+                                                onCreateFromTemplate = vm::createNoteFromTemplate
+                                            )
 
-                                    MainTab.SHENRON -> ShenronWorkshopScreen(
-                                        state = state,
-                                        onToggleDarkTheme = vm::toggleDarkTheme,
-                                        onToggleBackdropEnabled = vm::setBackdropEnabled,
-                                        onToggleAutoRotate = vm::setBackdropAutoRotate,
-                                        onSelectLockedFighter = vm::selectLockedFighter,
-                                        onOpacityChange = vm::setBackdropOpacity,
-                                        onCycleCharacterNow = vm::cycleCharacterNow,
-                                        onImportWallpapers = vm::importCustomWallpapers,
-                                        onRemoveCustomWallpaper = vm::removeCustomWallpaper,
-                                        onSelectStorageLimit = vm::setStorageLimitTier,
-                                        onSelectMemoryProfile = vm::setMemoryProfile,
-                                        onClearTempCache = vm::clearTemporaryCache,
-                                        suggestedBackupFileName = vm::suggestedVaultBackupFileName,
-                                        onExportFullVault = vm::exportFullVaultBackup,
-                                        onRestoreFullVault = vm::restoreFullVaultBackup,
-                                        onOpenTrashBin = { showTrashBin = true },
-                                        onRequestChangePin = vm::requestChangePin
-                                    )
+                                            MainTab.SHENRON -> ShenronWorkshopScreen(
+                                                state = state,
+                                                onToggleDarkTheme = vm::toggleDarkTheme,
+                                                onToggleBackdropEnabled = vm::setBackdropEnabled,
+                                                onToggleAutoRotate = vm::setBackdropAutoRotate,
+                                                onSelectLockedFighter = vm::selectLockedFighter,
+                                                onOpacityChange = vm::setBackdropOpacity,
+                                                onCycleCharacterNow = vm::cycleCharacterNow,
+                                                onImportWallpapers = vm::importCustomWallpapers,
+                                                onRemoveCustomWallpaper = vm::removeCustomWallpaper,
+                                                onSelectStorageLimit = vm::setStorageLimitTier,
+                                                onSelectMemoryProfile = vm::setMemoryProfile,
+                                                onClearTempCache = vm::clearTemporaryCache,
+                                                suggestedBackupFileName = vm::suggestedVaultBackupFileName,
+                                                onExportFullVault = vm::exportFullVaultBackup,
+                                                onRestoreFullVault = vm::restoreFullVaultBackup,
+                                                onOpenTrashBin = { showTrashBin = true },
+                                                onRequestChangePin = vm::requestChangePin
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -412,32 +469,18 @@ private fun DragonBallLauncherFab(onClick: () -> Unit) {
     Surface(
         shape = CircleShape,
         color = palette.gokuOrange,
-        border = BorderStroke(2.2.dp, palette.inkBorder),
-        shadowElevation = 8.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier
-            .size(60.dp)
+            .size(54.dp)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            DragonBallBadge(stars = 4, size = 44.dp)
-            Surface(
-                shape = CircleShape,
-                color = palette.kameBlue,
-                border = BorderStroke(1.5.dp, Color.White),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(22.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "打开万能胶囊发射台",
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "打开万能胶囊发射台",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }
@@ -448,52 +491,55 @@ private fun DragonBottomNavBar(
     onSelectTab: (MainTab) -> Unit
 ) {
     val palette = LocalDragonPalette.current
-    Surface(
-        color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.94f else 0.95f),
-        border = BorderStroke(1.4.dp, palette.inkBorder.copy(alpha = 0.7f)),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        shadowElevation = 10.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+        Surface(
+            color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.92f else 0.94f),
+            border = BorderStroke(0.7.dp, palette.inkBorder),
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = if (palette.isDark) 4.dp else 6.dp
         ) {
-            NavTabButton(
-                icon = Icons.Default.FolderSpecial,
-                label = MainTab.CAPSULES.label,
-                selected = selectedTab == MainTab.CAPSULES,
-                accent = palette.gokuOrange,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(MainTab.CAPSULES) }
-            )
-            NavTabButton(
-                icon = Icons.Default.Radar,
-                label = MainTab.RADAR.label,
-                selected = selectedTab == MainTab.RADAR,
-                accent = palette.radarGreen,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(MainTab.RADAR) }
-            )
-            NavTabButton(
-                icon = Icons.Default.Bolt,
-                label = MainTab.TRAINING.label,
-                selected = selectedTab == MainTab.TRAINING,
-                accent = palette.dragonGold,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(MainTab.TRAINING) }
-            )
-            NavTabButton(
-                icon = Icons.Default.AutoAwesome,
-                label = MainTab.SHENRON.label,
-                selected = selectedTab == MainTab.SHENRON,
-                accent = palette.kameBlue,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(MainTab.SHENRON) }
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                NavTabButton(
+                    icon = if (selectedTab == MainTab.CAPSULES) Icons.Default.FolderSpecial else Icons.Outlined.FolderSpecial,
+                    label = MainTab.CAPSULES.label,
+                    selected = selectedTab == MainTab.CAPSULES,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(MainTab.CAPSULES) }
+                )
+                NavTabButton(
+                    icon = if (selectedTab == MainTab.RADAR) Icons.Default.Radar else Icons.Outlined.Radar,
+                    label = MainTab.RADAR.label,
+                    selected = selectedTab == MainTab.RADAR,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(MainTab.RADAR) }
+                )
+                NavTabButton(
+                    icon = if (selectedTab == MainTab.TRAINING) Icons.Default.Bolt else Icons.Outlined.Bolt,
+                    label = MainTab.TRAINING.label,
+                    selected = selectedTab == MainTab.TRAINING,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(MainTab.TRAINING) }
+                )
+                NavTabButton(
+                    icon = if (selectedTab == MainTab.SHENRON) Icons.Default.AutoAwesome else Icons.Outlined.AutoAwesome,
+                    label = MainTab.SHENRON.label,
+                    selected = selectedTab == MainTab.SHENRON,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(MainTab.SHENRON) }
+                )
+            }
         }
     }
 }
@@ -503,17 +549,17 @@ private fun NavTabButton(
     icon: ImageVector,
     label: String,
     selected: Boolean,
-    accent: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val palette = LocalDragonPalette.current
+    val activeBg = if (palette.isDark) Color.White.copy(alpha = 0.10f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    val activeTint = palette.gokuOrange
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) accent.copy(alpha = if (palette.isDark) 0.24f else 0.14f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.2.dp, accent.copy(alpha = 0.85f)) else null,
+        shape = RoundedCornerShape(22.dp),
+        color = if (selected) activeBg else Color.Transparent,
         modifier = modifier
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 3.dp)
             .clickable(onClick = onClick)
     ) {
         Column(
@@ -523,15 +569,15 @@ private fun NavTabButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) accent else palette.mutedText,
-                modifier = Modifier.size(21.dp)
+                tint = if (selected) activeTint else palette.mutedText,
+                modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
-                color = if (selected) accent else palette.mutedText
+                fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) activeTint else palette.mutedText
             )
         }
     }

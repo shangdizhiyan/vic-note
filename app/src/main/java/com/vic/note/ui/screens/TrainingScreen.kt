@@ -85,13 +85,13 @@ fun TrainingScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            Icon(Icons.Default.Bolt, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(30.dp))
+            Icon(Icons.Default.Bolt, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(8.dp))
             Column {
-                Text("精神时光屋 · 修炼", fontWeight = FontWeight.Black, fontSize = 22.sp)
-                Text("战斗力成长 · 每日打卡 · 随机反刍", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.dragonGold)
+                Text("修炼与回顾", fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                Text("月历 · 每日打卡 · 随机反刍", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
             }
         }
 

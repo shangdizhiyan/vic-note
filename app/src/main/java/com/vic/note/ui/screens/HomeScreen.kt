@@ -105,12 +105,12 @@ fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Ultra-clean Header: Brand + Power Level + Masonry/List Toggle + Search + Sort
+        // Refined Editorial Header: Generous whitespace, understated title, clean ghost buttons
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -118,68 +118,71 @@ fun HomeScreen(
                     .weight(1f)
                     .clickable { onCycleCharacterNow() }
             ) {
-                DragonBallBadge(stars = 4, size = 32.dp)
-                Spacer(Modifier.width(9.dp))
+                DragonBallBadge(stars = 4, size = 28.dp)
+                Spacer(Modifier.width(10.dp))
                 Column {
                     Text(
                         text = "Vic Note",
-                        fontWeight = FontWeight.Black,
-                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp,
+                        letterSpacing = (-0.4).sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "战力 ${state.powerLevel} · ${state.activeFighter.displayName}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = palette.gokuOrange
+                        text = "${state.activeNotes.size} 篇笔记 · ${state.activeFighter.displayName}",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.mutedText
                     )
                 }
             }
 
-            // Easy Notes Masonry / List View Switcher
             Surface(
                 shape = CircleShape,
-                color = palette.cardSurface.copy(alpha = 0.82f),
-                border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
+                color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.72f else 0.85f),
+                border = BorderStroke(0.7.dp, palette.inkBorder)
             ) {
                 IconButton(onClick = onToggleMasonryGrid, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = if (state.easyPrefs.isMasonryGrid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
                         contentDescription = "切换瀑布流/列表视图",
-                        tint = palette.gokuOrange
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
 
             Surface(
                 shape = CircleShape,
-                color = palette.cardSurface.copy(alpha = 0.82f),
-                border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
+                color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.72f else 0.85f),
+                border = BorderStroke(0.7.dp, palette.inkBorder)
             ) {
                 IconButton(onClick = onJumpToRadarSearch, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "龙珠雷达搜索",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
 
             Box {
                 Surface(
                     shape = CircleShape,
-                    color = palette.cardSurface.copy(alpha = 0.82f),
-                    border = BorderStroke(1.2.dp, palette.inkBorder.copy(alpha = 0.55f))
+                    color = palette.cardSurface.copy(alpha = if (palette.isDark) 0.72f else 0.85f),
+                    border = BorderStroke(0.7.dp, palette.inkBorder)
                 ) {
                     IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.Default.SwapVert,
-                            contentDescription = "排序",
-                            tint = if (state.sortMode == NoteSortMode.IMPORTANCE_DESC) palette.gokuOrange else MaterialTheme.colorScheme.onSurface
+                            contentDescription = "排序与回收站",
+                            tint = if (state.sortMode == NoteSortMode.IMPORTANCE_DESC) palette.gokuOrange else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -229,28 +232,32 @@ fun HomeScreen(
             }
         }
 
-        // Easy Notes Signature Custom Category Notebook Strip
+        // Minimalist Paper Category Notebook Strip (monochrome active pill)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = 20.dp, vertical = 4.dp)
         ) {
+            val selectedBg = MaterialTheme.colorScheme.onBackground
+            val selectedFg = MaterialTheme.colorScheme.background
+            val unselectedBg = palette.cardSurface.copy(alpha = if (palette.isDark) 0.72f else 0.85f)
+
             val allSelected = state.selectedCategory == null
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (allSelected) palette.gokuOrange else palette.cardSurface.copy(alpha = 0.80f),
-                border = BorderStroke(1.3.dp, if (allSelected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)),
+                color = if (allSelected) selectedBg else unselectedBg,
+                border = if (allSelected) null else BorderStroke(0.7.dp, palette.inkBorder),
                 modifier = Modifier.clickable { onSelectCategory(null) }
             ) {
                 Text(
-                    text = "全部 (${state.activeNotes.size})",
+                    text = "全部 · ${state.activeNotes.size}",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (allSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                    fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (allSelected) selectedFg else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
             }
 
@@ -259,8 +266,8 @@ fun HomeScreen(
                 val count = state.activeNotes.count { it.category == cat }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (selected) palette.kameBlue else palette.cardSurface.copy(alpha = 0.80f),
-                    border = BorderStroke(1.3.dp, if (selected) palette.inkBorder else palette.inkBorder.copy(alpha = 0.45f)),
+                    color = if (selected) selectedBg else unselectedBg,
+                    border = if (selected) null else BorderStroke(0.7.dp, palette.inkBorder),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .combinedClickable(
@@ -269,33 +276,33 @@ fun HomeScreen(
                         )
                 ) {
                     Text(
-                        text = if (count > 0) "$cat ($count)" else cat,
+                        text = if (count > 0) "$cat · $count" else cat,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) selectedFg else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
             }
 
             Surface(
                 shape = RoundedCornerShape(50),
-                color = palette.cardSurface.copy(alpha = 0.78f),
-                border = BorderStroke(1.2.dp, palette.gokuOrange),
+                color = unselectedBg,
+                border = BorderStroke(0.7.dp, palette.inkBorder),
                 modifier = Modifier.clickable { showAddCategoryDialog = true }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = palette.gokuOrange, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, tint = palette.mutedText, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(2.dp))
-                    Text("分类", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = palette.gokuOrange)
+                    Text("分类", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
                 }
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         val list = state.homeNotes
         if (list.isEmpty()) {
@@ -328,9 +335,9 @@ fun HomeScreen(
         } else if (state.easyPrefs.isMasonryGrid) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp,
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 104.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalItemSpacing = 12.dp,
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(list, key = { it.id }) { note ->
@@ -344,8 +351,8 @@ fun HomeScreen(
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(11.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 108.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(list, key = { it.id }) { note ->

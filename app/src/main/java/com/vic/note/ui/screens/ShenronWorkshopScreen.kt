@@ -125,13 +125,13 @@ fun ShenronWorkshopScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
-            DragonBallBadge(stars = 7, size = 34.dp)
+            DragonBallBadge(stars = 7, size = 28.dp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("神龙工坊 · 个性定制", fontWeight = FontWeight.Black, fontSize = 22.sp)
-                Text("7大高清人物壁纸 · 主题切换 · 本地数据主权", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.dragonGold)
+                Text("工坊与设置", fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                Text("极简纸感 · 氛围壁纸 · 本地数据主权", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
             }
         }
 
@@ -148,12 +148,12 @@ fun ShenronWorkshopScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("高清龙珠人物背景引擎", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                            Text("氛围背景壁纸（关闭即享纯纸感）", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text(
-                                text = "当前守护：${state.activeFighter.displayName} · ${state.activeFighter.titleTag}",
-                                fontSize = 11.sp,
-                                color = palette.gokuOrange,
-                                fontWeight = FontWeight.Bold
+                                text = if (config.enabled) "当前氛围：${state.activeFighter.displayName} · 显影 ${(config.opacity * 100).toInt()}%" else "当前为极简纯纸画布（零壁纸干扰）",
+                                fontSize = 11.5.sp,
+                                color = palette.mutedText,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Switch(checked = config.enabled, onCheckedChange = onToggleBackdropEnabled)
@@ -232,7 +232,7 @@ fun ShenronWorkshopScreen(
                         Slider(
                             value = config.opacity,
                             onValueChange = onOpacityChange,
-                            valueRange = 0.15f..0.88f,
+                            valueRange = 0.08f..0.85f,
                             colors = SliderDefaults.colors(
                                 thumbColor = palette.gokuOrange,
                                 activeTrackColor = palette.gokuOrange

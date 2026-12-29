@@ -90,16 +90,16 @@ fun CapsuleLauncherSheet(
                 DragonBallBadge(stars = 4, size = 26.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "万能胶囊发射台",
-                    fontWeight = FontWeight.Black,
+                    text = "快速新建",
+                    fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "HOI-POI CAPSULE",
+                    text = "CAPSULE",
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.gokuOrange
+                    fontWeight = FontWeight.Medium,
+                    color = palette.mutedText
                 )
             }
 
@@ -131,8 +131,7 @@ fun CapsuleLauncherSheet(
                 Spacer(Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (flashInput.isNotBlank()) palette.gokuOrange else palette.mutedText.copy(alpha = 0.25f),
-                    border = BorderStroke(1.3.dp, palette.inkBorder),
+                    color = if (flashInput.isNotBlank()) palette.gokuOrange else palette.mutedText.copy(alpha = 0.22f),
                     modifier = Modifier
                         .size(52.dp)
                         .clickable(enabled = flashInput.isNotBlank()) {
@@ -245,21 +244,21 @@ private fun LauncherTile(
     val palette = LocalDragonPalette.current
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = accent.copy(alpha = if (palette.isDark) 0.22f else 0.12f),
-        border = BorderStroke(1.3.dp, accent),
+        color = palette.paperBackground.copy(alpha = if (palette.isDark) 0.75f else 0.90f),
+        border = BorderStroke(0.7.dp, palette.inkBorder),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)
+            modifier = Modifier.padding(vertical = 13.dp, horizontal = 4.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(6.dp))
             Text(
                 text = label,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (palette.isDark) Color.White else palette.inkBorder
+                fontWeight = FontWeight.Medium,
+                color = if (palette.isDark) Color.White else palette.hardShadow
             )
         }
     }
@@ -276,20 +275,20 @@ private fun TemplateStripButton(
 ) {
     val palette = LocalDragonPalette.current
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = palette.paperBackground.copy(alpha = if (palette.isDark) 0.55f else 0.75f),
-        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(14.dp),
+        color = palette.paperBackground.copy(alpha = if (palette.isDark) 0.65f else 0.85f),
+        border = BorderStroke(0.7.dp, palette.inkBorder),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(8.dp))
             Column {
-                Text(title, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, fontSize = 10.sp, color = palette.mutedText)
+                Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, fontSize = 10.5.sp, color = palette.mutedText)
             }
         }
     }
