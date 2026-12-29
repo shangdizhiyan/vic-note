@@ -93,6 +93,7 @@ data class VicNoteUiState(
     val storageSettings: StorageSettings = StorageSettings(),
     val storageMetrics: StorageMetrics = StorageMetrics(),
     val deepSeekConfig: DeepSeekConfig = DeepSeekConfig(),
+    val aiIncludeImages: Boolean = true,
     val aiLoading: Boolean = false,
     val aiLatestReply: DeepSeekReply? = null,
     val aiErrorMessage: String? = null,
@@ -150,6 +151,9 @@ data class VicNoteUiState(
 
     val activeBacklinks: List<CapsuleNote>
         get() = activeNote?.let { KnowledgeGraphEngine.findBacklinks(it, activeNotes) }.orEmpty()
+
+    val activeNoteVisualCount: Int
+        get() = activeNote?.let { DeepSeekAiLogic.countVisualBlocks(it) } ?: 0
 
     /**
      * Context-aware Dragon Ball character wallpaper selection:
@@ -216,7 +220,7 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
     private val storageStore = StorageSettingsStore(application.applicationContext)
     private val easyStore = EasyNotesStore(application.applicationContext)
     private val deepSeekStore = DeepSeekSettingsStore(application.applicationContext)
-    private val deepSeekClient = DeepSeekAiClient()
+    private val deepSeekClient = DeepSeekAiClient(application.applicationContext)
     private val exportEngine = NoteExportEngine(application.applicationContext)
     private val backupEngine = VaultBackupEngine(application.applicationContext)
     private val pendingSaveJobs = ConcurrentHashMap<String, Job>()
@@ -514,12 +518,22 @@ class VicNoteViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setAiIncludeImages(enabled: Boolean) {
+        _uiState.update { it.copy(aiIncludeImages = enabled) }
+    }
+
     fun runDeepSeekOnActiveNote(instruction: String) {
         val note = _uiState.value.activeNote ?: return
         val cfg = _uiState.value.deepSeekConfig
+        val includeImages = _uiState.value.aiIncludeImages
         viewModelScope.launch {
             _uiState.update { it.copy(aiLoading = true, aiErrorMessage = null) }
-            val res = deepSeekClient.askWithNoteContext(cfg, note, instruction)
+            val res = deepSeekClient.askWithNoteContext(
+                config = cfg,
+                note = note,
+                instruction = instruction,
+                includeImages = includeImages
+            )
             res.onSuccess { reply ->
                 _uiState.update {
                     it.copy(

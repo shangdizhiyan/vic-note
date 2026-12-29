@@ -173,7 +173,7 @@ fun ShenronWorkshopScreen(
                                 text = if (aiCfg.isConfigured) {
                                     "已就绪 · ${aiCfg.model} · Key ${DeepSeekAiLogic.maskApiKey(aiCfg.apiKey)}"
                                 } else {
-                                    "配置后可在任意笔记右上角点 ✨ 总结/润色/生成思维导图"
+                                    "配置后可在任意笔记右上角点 ✨ 进行文字与看图分析"
                                 },
                                 fontSize = 11.5.sp,
                                 color = if (aiCfg.isConfigured) palette.radarGreen else palette.mutedText,
@@ -206,33 +206,33 @@ fun ShenronWorkshopScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("选择模型：", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
                     Spacer(Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         DeepSeekPresetModel.entries.forEach { preset ->
                             val selected = modelInput == preset.id
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) palette.gokuOrange.copy(alpha = 0.16f) else palette.paperBackground,
+                                color = if (selected) palette.gokuOrange.copy(alpha = 0.14f) else palette.paperBackground,
                                 border = BorderStroke(
                                     if (selected) 1.1.dp else 0.7.dp,
                                     if (selected) palette.gokuOrange else palette.inkBorder
                                 ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .clickable { modelInput = preset.id }
                             ) {
-                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                     Text(
-                                        text = preset.label,
-                                        fontSize = 12.sp,
+                                        text = preset.label + if (selected) " ✓" else "",
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (selected) palette.gokuOrange else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = preset.subtitle,
-                                        fontSize = 10.sp,
+                                        fontSize = 10.5.sp,
                                         color = palette.mutedText
                                     )
                                 }
@@ -285,7 +285,7 @@ fun ShenronWorkshopScreen(
                                     val cfg = aiCfg.copy(
                                         apiKey = apiKeyInput.trim(),
                                         baseUrl = baseUrlInput.trim().ifBlank { "https://api.deepseek.com" },
-                                        model = modelInput.trim().ifBlank { "deepseek-chat" }
+                                        model = modelInput.trim().ifBlank { "deepseek-flash" }
                                     )
                                     onSaveDeepSeekConfig(cfg)
                                     onTestDeepSeekConnection(cfg)
@@ -312,7 +312,7 @@ fun ShenronWorkshopScreen(
                                     val cfg = aiCfg.copy(
                                         apiKey = apiKeyInput.trim(),
                                         baseUrl = baseUrlInput.trim().ifBlank { "https://api.deepseek.com" },
-                                        model = modelInput.trim().ifBlank { "deepseek-chat" }
+                                        model = modelInput.trim().ifBlank { "deepseek-flash" }
                                     )
                                     onSaveDeepSeekConfig(cfg)
                                 }

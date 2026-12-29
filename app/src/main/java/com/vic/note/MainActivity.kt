@@ -378,9 +378,12 @@ class MainActivity : ComponentActivity() {
                     if (showAiAssistant && state.activeNote != null) {
                         AiAssistantSheet(
                             config = state.deepSeekConfig,
+                            noteImageCount = state.activeNoteVisualCount,
+                            includeImages = state.aiIncludeImages,
                             isLoading = state.aiLoading,
                             latestReply = state.aiLatestReply,
                             errorMessage = state.aiErrorMessage,
+                            onToggleIncludeImages = vm::setAiIncludeImages,
                             onSaveConfig = vm::saveDeepSeekConfig,
                             onTestConnection = vm::testDeepSeekConnection,
                             onRunPrompt = vm::runDeepSeekOnActiveNote,

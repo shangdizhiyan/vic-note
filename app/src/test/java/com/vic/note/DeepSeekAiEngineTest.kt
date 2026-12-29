@@ -5,6 +5,8 @@ import com.vic.note.data.DeepSeekConfig
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
+import com.vic.note.model.DrawingPoint
+import com.vic.note.model.DrawingStroke
 import com.vic.note.model.NoteBlock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,7 +113,44 @@ class DeepSeekAiEngineTest {
         assertTrue(ctx.contains("Q1 计划"))
         assertTrue(ctx.contains("聚焦高价值客户"))
         assertTrue(ctx.contains("[已完成] 联系工厂"))
+        assertEquals("deepseek-flash", DeepSeekConfig().model)
         assertFalse(DeepSeekConfig().isConfigured)
         assertTrue(DeepSeekConfig(apiKey = "sk-test").isConfigured)
+    }
+
+    @Test
+    fun multimodalVisionPayload_buildsImageUrlArrayAndAutoRoutesToFlash() {
+        val payload = DeepSeekAiLogic.buildRequestJson(
+            model = "deepseek-chat",
+            systemPrompt = "sys",
+            userPrompt = "看看这张图",
+            temperature = 0.7f,
+            imageUrls = listOf("data:image/jpeg;base64,AAA", "https://example.com/a.jpg")
+        )
+        // Auto-routed to deepseek-flash when images are attached on text-only DeepSeek presets
+        assertTrue(payload.contains("\"deepseek-flash\""))
+        assertTrue(payload.contains("\"type\":\"image_url\""))
+        assertTrue(payload.contains("data:image/jpeg;base64,AAA"))
+        assertTrue(payload.contains("https://example.com/a.jpg"))
+
+        // Custom vision model is preserved as-is
+        assertEquals("my-custom-vl", DeepSeekAiLogic.resolveEffectiveModel("my-custom-vl", hasImages = true))
+        assertEquals("deepseek-reasoner", DeepSeekAiLogic.resolveEffectiveModel("deepseek-reasoner", hasImages = false))
+    }
+
+    @Test
+    fun countVisualBlocks_countsImagesAndNonEmptyDrawings() {
+        val note = CapsuleNote(
+            blocks = listOf(
+                NoteBlock(type = BlockType.TEXT, text = "hello"),
+                NoteBlock(type = BlockType.IMAGE, uri = "content://img1"),
+                NoteBlock(type = BlockType.DRAWING, drawingStrokes = emptyList()),
+                NoteBlock(
+                    type = BlockType.DRAWING,
+                    drawingStrokes = listOf(DrawingStroke(points = listOf(DrawingPoint(0.1f, 0.2f))))
+                )
+            )
+        )
+        assertEquals(2, DeepSeekAiLogic.countVisualBlocks(note))
     }
 }

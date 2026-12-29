@@ -1,9 +1,18 @@
 package com.vic.note.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.net.Uri
+import android.util.Base64
 import com.vic.note.model.BlockType
 import com.vic.note.model.CapsuleNote
 import com.vic.note.model.ChecklistItem
+import com.vic.note.model.DrawingStroke
 import com.vic.note.model.MindMapNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,7 +21,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -24,6 +32,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
@@ -32,7 +41,7 @@ import java.util.concurrent.TimeUnit
 data class DeepSeekConfig(
     val apiKey: String = "",
     val baseUrl: String = "https://api.deepseek.com",
-    val model: String = "deepseek-chat",
+    val model: String = "deepseek-flash",
     val temperature: Float = 0.7f,
     val customSystemPrompt: String = ""
 ) {
@@ -40,9 +49,10 @@ data class DeepSeekConfig(
         get() = apiKey.isNotBlank()
 }
 
-enum class DeepSeekPresetModel(val id: String, val label: String, val subtitle: String) {
-    CHAT("deepseek-chat", "DeepSeek-V3 (Chat)", "极速流畅 · 总结/润色/待办/续写首选"),
-    REASONER("deepseek-reasoner", "DeepSeek-R1 (Reasoner)", "深度推理 · 复杂拆解/脑图架构首选")
+enum class DeepSeekPresetModel(val id: String, val label: String, val subtitle: String, val supportsVision: Boolean) {
+    FLASH("deepseek-flash", "DeepSeek-Flash (图文多模态)", "推荐 · 原生看图+文字 · 1M超长上下文", true),
+    CHAT("deepseek-chat", "DeepSeek-V3 (纯文本)", "日常纯文本总结/润色/待办", false),
+    REASONER("deepseek-reasoner", "DeepSeek-R1 (深度推理)", "复杂逻辑拆解/脑图架构", false)
 }
 
 enum class AiQuickAction(
@@ -53,7 +63,11 @@ enum class AiQuickAction(
 ) {
     SUMMARIZE(
         "提炼总结",
-        "请用简洁清晰的中文提炼这篇笔记的核心要点（3~6条），并在最后给出 1 句核心结论。"
+        "请结合这篇笔记的全部文字与图片内容，用简洁清晰的中文提炼核心要点（3~6条），并在最后给出 1 句核心结论。"
+    ),
+    ANALYZE_IMAGES(
+        "看图识字 / 解读",
+        "请仔细查看附带的图片或手写涂鸦，准确提取图片中的关键文字、数据或图表要点，并结合笔记文字整理成清晰易读的结构化内容。"
     ),
     POLISH(
         "润色排版",
@@ -61,21 +75,21 @@ enum class AiQuickAction(
     ),
     CONTINUE(
         "灵感续写",
-        "请顺着这篇笔记当前的思路与语气，继续深入展开 2~3 个有价值的观点、细节或实操建议。"
+        "请顺着这篇笔记当前的思路与语气（如有配图也一并参考），继续深入展开 2~3 个有价值的观点、细节或实操建议。"
     ),
     MINDMAP(
         "生成思维导图",
-        "请把这篇笔记提炼为层次清晰的思维导图大纲。严格按以下格式输出，不要额外解释：\n# 中心主题\n- 一级分支1\n  - 二级要点1\n  - 二级要点2\n- 一级分支2\n  - 二级要点3",
+        "请把这篇笔记（含图片中的核心信息）提炼为层次清晰的思维导图大纲。严格按以下格式输出，不要额外解释：\n# 中心主题\n- 一级分支1\n  - 二级要点1\n  - 二级要点2\n- 一级分支2\n  - 二级要点3",
         preferMindMap = true
     ),
     CHECKLIST(
         "提取待办清单",
-        "请从这篇笔记中提取出所有可执行的具体行动项/待办事项，每行一条，用 `- ` 开头，简短明确。",
+        "请从这篇笔记（含图片里的任务或清单）中提取所有可执行的具体行动项，每行一条，用 `- ` 开头，简短明确。",
         preferChecklist = true
     ),
     TRANSLATE_EN(
         "专业英文翻译",
-        "请将这篇笔记的核心内容翻译为地道、简洁、专业的英文版本。"
+        "请将这篇笔记的核心文字与图片中的关键内容翻译为地道、简洁、专业的英文版本。"
     )
 }
 
@@ -83,12 +97,13 @@ data class DeepSeekReply(
     val content: String,
     val reasoningContent: String = "",
     val modelUsed: String = "",
-    val elapsedMs: Long = 0L
+    val elapsedMs: Long = 0L,
+    val attachedImageCount: Int = 0
 )
 
 /**
- * Pure JVM helpers for DeepSeek OpenAI-compatible payload construction, response parsing,
- * note context serialization, and checklist/mindmap extraction.
+ * Pure JVM helpers for DeepSeek OpenAI-compatible text & multimodal vision payloads,
+ * response parsing, note serialization, and checklist/mindmap extraction.
  */
 object DeepSeekAiLogic {
 
@@ -98,11 +113,7 @@ object DeepSeekAiLogic {
         val clean = baseUrl.trim().trimEnd('/')
         if (clean.isEmpty()) return "https://api.deepseek.com/chat/completions"
         if (clean.endsWith("/chat/completions", ignoreCase = true)) return clean
-        return if (clean.endsWith("/v1", ignoreCase = true)) {
-            "$clean/chat/completions"
-        } else {
-            "$clean/chat/completions"
-        }
+        return "$clean/chat/completions"
     }
 
     fun maskApiKey(key: String): String {
@@ -110,6 +121,29 @@ object DeepSeekAiLogic {
         if (k.isEmpty()) return "未配置"
         if (k.length <= 8) return "****"
         return "${k.take(4)}****${k.takeLast(4)}"
+    }
+
+    fun countVisualBlocks(note: CapsuleNote): Int =
+        note.blocks.count { block ->
+            (block.type == BlockType.IMAGE && block.effectiveSource().isNotBlank()) ||
+                (block.type == BlockType.DRAWING && block.drawingStrokes.isNotEmpty())
+        }
+
+    /**
+     * Automatically routes to `deepseek-flash` when images are attached and the user is on a
+     * known text-only DeepSeek preset (`deepseek-chat` / `deepseek-reasoner`), preventing HTTP 400 errors.
+     * Custom third-party vision models are respected as-is.
+     */
+    fun resolveEffectiveModel(configuredModel: String, hasImages: Boolean): String {
+        val clean = configuredModel.trim().ifBlank { "deepseek-flash" }
+        if (!hasImages) return clean
+        return if (clean.equals("deepseek-chat", ignoreCase = true) ||
+            clean.equals("deepseek-reasoner", ignoreCase = true)
+        ) {
+            "deepseek-flash"
+        } else {
+            clean
+        }
     }
 
     fun buildNoteContext(note: CapsuleNote, maxChars: Int = 8000): String {
@@ -146,6 +180,18 @@ object DeepSeekAiLogic {
                         sb.appendLine(block.previewSnippet)
                     }
                 }
+                BlockType.IMAGE -> {
+                    val caption = listOfNotNull(
+                        block.displayName.takeIf { it.isNotBlank() },
+                        block.text.takeIf { it.isNotBlank() }?.let { "备注：$it" }
+                    ).joinToString(" · ")
+                    sb.appendLine("[图片] ${caption.ifBlank { "附图" }}")
+                }
+                BlockType.DRAWING -> {
+                    if (block.drawingStrokes.isNotEmpty()) {
+                        sb.appendLine("[手写涂鸦画板] 共 ${block.drawingStrokes.size} 笔（已作为图片附带）")
+                    }
+                }
                 else -> {
                     if (block.displayName.isNotBlank() || block.text.isNotBlank()) {
                         sb.appendLine("[${block.type.name}] ${block.displayName} ${block.text}".trim())
@@ -163,11 +209,13 @@ object DeepSeekAiLogic {
         systemPrompt: String,
         userPrompt: String,
         temperature: Float,
-        maxTokens: Int = 2048
+        maxTokens: Int = 2048,
+        imageUrls: List<String> = emptyList()
     ): String {
-        val isReasoner = model.contains("reasoner", ignoreCase = true)
+        val effectiveModel = resolveEffectiveModel(model, hasImages = imageUrls.isNotEmpty())
+        val isReasoner = effectiveModel.contains("reasoner", ignoreCase = true)
         val body = buildJsonObject {
-            put("model", model.ifBlank { "deepseek-chat" })
+            put("model", effectiveModel)
             put("stream", false)
             put("max_tokens", maxTokens)
             if (!isReasoner) {
@@ -180,16 +228,41 @@ object DeepSeekAiLogic {
                         put("content", systemPrompt)
                     })
                 }
-                add(buildJsonObject {
-                    put("role", "user")
-                    put("content", userPrompt)
-                })
+                if (imageUrls.isEmpty()) {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", userPrompt)
+                    })
+                } else {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", buildJsonArray {
+                            add(buildJsonObject {
+                                put("type", "text")
+                                put("text", userPrompt)
+                            })
+                            imageUrls.forEach { url ->
+                                add(buildJsonObject {
+                                    put("type", "image_url")
+                                    put("image_url", buildJsonObject {
+                                        put("url", url)
+                                    })
+                                })
+                            }
+                        })
+                    })
+                }
             })
         }
         return body.toString()
     }
 
-    fun parseResponseJson(rawJson: String, fallbackModel: String, elapsedMs: Long): Result<DeepSeekReply> = runCatching {
+    fun parseResponseJson(
+        rawJson: String,
+        fallbackModel: String,
+        elapsedMs: Long,
+        attachedImageCount: Int = 0
+    ): Result<DeepSeekReply> = runCatching {
         val root = json.parseToJsonElement(rawJson).jsonObject
         val errorObj = root["error"] as? JsonObject
         if (errorObj != null) {
@@ -209,7 +282,8 @@ object DeepSeekAiLogic {
             content = content.ifBlank { reasoning },
             reasoningContent = reasoning,
             modelUsed = modelUsed,
-            elapsedMs = elapsedMs
+            elapsedMs = elapsedMs,
+            attachedImageCount = attachedImageCount
         )
     }
 
@@ -280,12 +354,12 @@ class DeepSeekSettingsStore(private val context: Context) {
     }
 }
 
-class DeepSeekAiClient {
+class DeepSeekAiClient(private val context: Context) {
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(45, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -298,21 +372,25 @@ class DeepSeekAiClient {
             config = config,
             systemPrompt = "You are a helpful assistant.",
             userPrompt = "Reply with only: OK",
-            maxTokens = 16
+            maxTokens = 16,
+            imageUrls = emptyList()
         )
     }
 
     suspend fun askWithNoteContext(
         config: DeepSeekConfig,
         note: CapsuleNote,
-        instruction: String
+        instruction: String,
+        includeImages: Boolean = true,
+        maxImages: Int = 6
     ): Result<DeepSeekReply> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) {
             return@withContext Result.failure(IllegalStateException("请先在设置或弹窗中配置 DeepSeek API Key"))
         }
         val sys = config.customSystemPrompt.trim().ifBlank {
-            "你是 Vic Note 笔记软件的内置 AI 写作与知识管理助手。回答应直接、精炼、结构清晰，使用与笔记一致的语言（默认中文），不写客套废话。"
+            "你是 Vic Note 笔记软件的内置 AI 多模态写作与知识助手。你可以同时阅读笔记文字和附带的图片/手写草图。回答应直接、精炼、结构清晰，使用与笔记一致的语言（默认中文），不写客套废话。"
         }
+        val imageUrls = if (includeImages) collectEncodedNoteImages(note, maxImages) else emptyList()
         val noteBody = DeepSeekAiLogic.buildNoteContext(note)
         val fullUserPrompt = buildString {
             appendLine("【指令】")
@@ -320,23 +398,144 @@ class DeepSeekAiClient {
             appendLine()
             appendLine("【当前笔记内容】")
             appendLine(noteBody)
+            if (imageUrls.isNotEmpty()) {
+                appendLine()
+                appendLine("（已随消息附上本篇笔记中的 ${imageUrls.size} 张图片/手写草图，请结合画面内容一并分析）")
+            }
         }
-        sendChat(config = config, systemPrompt = sys, userPrompt = fullUserPrompt, maxTokens = 2048)
+        sendChat(
+            config = config,
+            systemPrompt = sys,
+            userPrompt = fullUserPrompt,
+            maxTokens = 2048,
+            imageUrls = imageUrls
+        )
     }
+
+    private fun collectEncodedNoteImages(note: CapsuleNote, maxImages: Int): List<String> {
+        val result = ArrayList<String>()
+        for (block in note.blocks) {
+            if (result.size >= maxImages) break
+            when (block.type) {
+                BlockType.IMAGE -> {
+                    val src = block.effectiveSource()
+                    if (src.isBlank()) continue
+                    if (src.startsWith("http://", ignoreCase = true) || src.startsWith("https://", ignoreCase = true)) {
+                        result.add(src)
+                    } else {
+                        encodeLocalImageAsDataUrl(src, maxSide = 1280)?.let { result.add(it) }
+                    }
+                }
+                BlockType.DRAWING -> {
+                    if (block.drawingStrokes.isNotEmpty()) {
+                        renderDrawingAsDataUrl(block.drawingStrokes)?.let { result.add(it) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        return result
+    }
+
+    private fun encodeLocalImageAsDataUrl(source: String, maxSide: Int): String? = runCatching {
+        fun openStream() = if (source.startsWith("content://") || source.startsWith("file://")) {
+            context.contentResolver.openInputStream(Uri.parse(source))
+        } else {
+            val f = File(source)
+            if (f.exists()) f.inputStream() else null
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sample = 1
+        while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) {
+            sample *= 2
+        }
+        val decoded = openStream()?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+
+        val scaled = try {
+            val maxDim = maxOf(decoded.width, decoded.height)
+            if (maxDim > maxSide) {
+                val ratio = maxSide.toFloat() / maxDim.toFloat()
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * ratio).toInt().coerceAtLeast(1),
+                    (decoded.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                decoded
+            }
+        } finally {
+            // handled below
+        }
+
+        val baos = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        "data:image/jpeg;base64,$b64"
+    }.getOrNull()
+
+    private fun renderDrawingAsDataUrl(strokes: List<DrawingStroke>): String? = runCatching {
+        val w = 960
+        val h = 540
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.parseColor("#FAF8F4"))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        strokes.forEach { st ->
+            if (st.points.isEmpty()) return@forEach
+            paint.color = st.colorHex.toInt()
+            paint.strokeWidth = (st.width * 0.9f).coerceAtLeast(2f)
+            if (st.points.size == 1) {
+                val p = st.points.first()
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(p.x * w, p.y * h, paint.strokeWidth * 0.6f, paint)
+                paint.style = Paint.Style.STROKE
+            } else {
+                val path = Path()
+                st.points.forEachIndexed { idx, pt ->
+                    val px = pt.x * w
+                    val py = pt.y * h
+                    if (idx == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+        val baos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 84, baos)
+        bmp.recycle()
+        val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        "data:image/jpeg;base64,$b64"
+    }.getOrNull()
 
     private fun sendChat(
         config: DeepSeekConfig,
         systemPrompt: String,
         userPrompt: String,
-        maxTokens: Int
+        maxTokens: Int,
+        imageUrls: List<String>
     ): Result<DeepSeekReply> = runCatching {
         val endpoint = DeepSeekAiLogic.normalizeCompletionsEndpoint(config.baseUrl)
+        val effectiveModel = DeepSeekAiLogic.resolveEffectiveModel(config.model, hasImages = imageUrls.isNotEmpty())
         val payload = DeepSeekAiLogic.buildRequestJson(
-            model = config.model,
+            model = effectiveModel,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
             temperature = config.temperature,
-            maxTokens = maxTokens
+            maxTokens = maxTokens,
+            imageUrls = imageUrls
         )
         val request = Request.Builder()
             .url(endpoint)
@@ -362,7 +561,12 @@ class DeepSeekAiClient {
                 }
                 error(if (!parsedErr.isNullOrBlank()) "$hint：$parsedErr" else hint)
             }
-            DeepSeekAiLogic.parseResponseJson(bodyText, config.model, elapsed).getOrThrow()
+            DeepSeekAiLogic.parseResponseJson(
+                rawJson = bodyText,
+                fallbackModel = effectiveModel,
+                elapsedMs = elapsed,
+                attachedImageCount = imageUrls.size
+            ).getOrThrow()
         }
     }
 }

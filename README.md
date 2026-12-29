@@ -2,11 +2,12 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v1.0.0`)
+## Highlights (`v1.1.0`)
 
-### DeepSeek AI Writing Copilot (`v1.0.0` New!)
-- **Private Local DeepSeek API Configuration**: Configure your own DeepSeek API Key (`deepseek-chat` V3 / `deepseek-reasoner` R1 / custom model & OpenAI-compatible Base URL) inside **Workshop → DeepSeek AI** or directly in the editor sheet, stored strictly in Android private sandbox (never uploaded or bundled into backup ZIPs) with live latency **Test Connection**.
-- **In-Editor AI Copilot (`✨`)**: 6 one-tap actions (`Summarize / Polish / Continue Writing / Generate MindMap / Extract Checklist / Translate EN`) + free-form Q&A grounded in your entire note context, with collapsible DeepSeek-R1 reasoning chain and 1-tap conversion directly into **Text**, **Callout**, **Interactive MindMap**, or **Checklist** blocks.
+### DeepSeek-Flash Multimodal AI Copilot (`v1.1.0` New!)
+- **Native Text + Image + Hand-Drawing Vision (`deepseek-flash`)**: Default upgraded to `deepseek-flash` (V4.1-Flash, 1M context) with native `image_url` multimodal support — automatically compresses local images and renders hand-drawn sketches into JPEG Base64 (up to 6 visuals per request) with a 1-tap toggle pill, plus auto-routing when images are attached.
+- **Private Local DeepSeek API Configuration**: Configure your own DeepSeek API Key (`deepseek-flash` / `deepseek-chat` / `deepseek-reasoner` / custom model & Base URL) inside **Workshop → DeepSeek AI** or directly in the editor sheet, stored strictly in Android private sandbox (never uploaded or bundled into backup ZIPs) with live latency **Test Connection**.
+- **In-Editor AI Copilot (`✨`)**: 7 one-tap actions (`Summarize / OCR & Analyze Images / Polish / Continue Writing / Generate MindMap / Extract Checklist / Translate EN`) + free-form Q&A grounded in your note's text & images, with collapsible R1 reasoning chain and 1-tap insertion as **Text**, **Callout**, **Interactive MindMap**, or **Checklist** blocks.
 
 ### Minimalist Fine-Paper UI Redesign (`v0.9.0`)
 - **Craft / Apple Notes / Flomo Inspired Fine-Paper System**: Warm ivory paper canvas (`#FAF8F4`) & deep obsidian dark canvas (`#111317`), whisper-thin `0.7dp` hairline borders, soft elevation, Morandi pastel note papers, and restrained typography hierarchy.

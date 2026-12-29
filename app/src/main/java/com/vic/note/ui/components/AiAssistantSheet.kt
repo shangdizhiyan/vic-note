@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Visibility
@@ -74,9 +75,12 @@ import com.vic.note.ui.theme.LocalDragonPalette
 @Composable
 fun AiAssistantSheet(
     config: DeepSeekConfig,
+    noteImageCount: Int,
+    includeImages: Boolean,
     isLoading: Boolean,
     latestReply: DeepSeekReply?,
     errorMessage: String?,
+    onToggleIncludeImages: (Boolean) -> Unit,
     onSaveConfig: (DeepSeekConfig) -> Unit,
     onTestConnection: (DeepSeekConfig) -> Unit,
     onRunPrompt: (String) -> Unit,
@@ -159,7 +163,11 @@ fun AiAssistantSheet(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "DeepSeek 正在阅读当前笔记并思考中...",
+                    text = if (noteImageCount > 0 && includeImages) {
+                        "DeepSeek-Flash 正在阅读文字并分析 $noteImageCount 张图片/涂鸦..."
+                    } else {
+                        "DeepSeek 正在阅读当前笔记并思考中..."
+                    },
                     fontSize = 11.5.sp,
                     color = palette.gokuOrange,
                     fontWeight = FontWeight.Medium
@@ -197,7 +205,7 @@ fun AiAssistantSheet(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             DeepSeekPresetModel.entries.forEach { preset ->
                                 val selected = modelDraft == preset.id
                                 Surface(
@@ -205,11 +213,11 @@ fun AiAssistantSheet(
                                     color = if (selected) palette.gokuOrange else palette.cardSurface,
                                     border = BorderStroke(0.7.dp, if (selected) palette.gokuOrange else palette.inkBorder),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .clickable { modelDraft = preset.id }
                                 ) {
                                     Text(
-                                        text = preset.label,
+                                        text = "${preset.label} · ${preset.subtitle}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -238,7 +246,7 @@ fun AiAssistantSheet(
                                     val draft = config.copy(
                                         apiKey = apiKeyDraft.trim(),
                                         baseUrl = baseUrlDraft.trim().ifBlank { "https://api.deepseek.com" },
-                                        model = modelDraft.trim().ifBlank { "deepseek-chat" }
+                                        model = modelDraft.trim().ifBlank { "deepseek-flash" }
                                     )
                                     onSaveConfig(draft)
                                     onTestConnection(draft)
@@ -251,7 +259,7 @@ fun AiAssistantSheet(
                                     val draft = config.copy(
                                         apiKey = apiKeyDraft.trim(),
                                         baseUrl = baseUrlDraft.trim().ifBlank { "https://api.deepseek.com" },
-                                        model = modelDraft.trim().ifBlank { "deepseek-chat" }
+                                        model = modelDraft.trim().ifBlank { "deepseek-flash" }
                                     )
                                     onSaveConfig(draft)
                                     if (draft.isConfigured) showQuickConfig = false
@@ -266,7 +274,47 @@ fun AiAssistantSheet(
 
             Spacer(Modifier.height(12.dp))
 
-            // 6 Quick Actions
+            // Multimodal Vision Image Attachment Toggle Pill
+            if (noteImageCount > 0) {
+                val activeCount = minOf(noteImageCount, 6)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (includeImages) palette.gokuOrange.copy(alpha = 0.12f) else palette.paperBackground,
+                    border = BorderStroke(
+                        0.7.dp,
+                        if (includeImages) palette.gokuOrange.copy(alpha = 0.55f) else palette.inkBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleIncludeImages(!includeImages) }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Image,
+                            contentDescription = null,
+                            tint = if (includeImages) palette.gokuOrange else palette.mutedText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (includeImages) {
+                                "已开启看图分析 · 附带本笔记 $activeCount 张图片/涂鸦（点此切换纯文字）"
+                            } else {
+                                "已暂停附带图片（本笔记含 $noteImageCount 张图，点此开启看图）"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (includeImages) palette.gokuOrange else palette.mutedText
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // Quick Actions
             Text("一键智能处理当前笔记", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = palette.mutedText)
             Spacer(Modifier.height(8.dp))
             FlowRow(
@@ -365,8 +413,9 @@ fun AiAssistantSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val imgBadge = if (latestReply.attachedImageCount > 0) " · 看图 ${latestReply.attachedImageCount} 张" else ""
                     Text(
-                        text = "DeepSeek 回复 · ${latestReply.modelUsed} (${latestReply.elapsedMs}ms)",
+                        text = "DeepSeek 回复 · ${latestReply.modelUsed}$imgBadge (${latestReply.elapsedMs}ms)",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = palette.mutedText,
