@@ -199,7 +199,14 @@ object MindMapEngine {
 
     fun measureNodeBox(label: String, badge: String, depth: Int): Pair<Float, Float> {
         val lines = wrapLabel(label, badge, depth)
-        val maxUnits = lines.maxOf { line -> line.sumOf { if (it.code > 127) 2 else 1 } }
+        var maxUnits = 0
+        for (line in lines) {
+            var lineUnits = 0
+            for (ch in line) {
+                lineUnits += if (ch.code > 127) 2 else 1
+            }
+            if (lineUnits > maxUnits) maxUnits = lineUnits
+        }
         val charUnitPx = when (depth) {
             0 -> 10.0f
             1 -> 8.8f

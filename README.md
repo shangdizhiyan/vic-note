@@ -2,9 +2,9 @@
 
 > Dragon Ball inspired **all-in-one multimodal block-note** Android app (**Kotlin + Jetpack Compose + Material 3**), combining the best ideas of **Obsidian**, **Notion**, and **Flomo** with universal local & web file capsules.
 
-## Highlights (`v1.2.0`)
+## Highlights (`v1.2.1`)
 
-### XMind-Class Mobile MindMap Engine (`v1.2.0` New!)
+### XMind-Class Mobile MindMap Engine (`v1.2.1` New!)
 - **4 Professional XMind Structures**: One-tap switch between **Right Logic Chart** (mobile portrait default), **Balanced Mind Map** (left-right radiation), **Top-Down Org Chart** (orthogonal tree), and **Left Logic Chart**, paired with **4 curated themes** (`Classic Rainbow / Paper Ink / Business Blue / Warm Amber`).
 - **3-Tier XMind Visual Hierarchy**: Bold central topic pill, primary branch cards with tapered organic curves, and ultra-clean **XMind Underline-Style** sub-nodes with automatic multi-line CJK/English wrapping — maximizing clarity on 6-inch mobile screens.
 - **Phone-First Dual Mode (`Map ⇄ Outline`) & Thumb Dock**: Toggle between interactive canvas and rapid mobile outline editor in one tap; auto Fit-to-Screen framing, padded finger hit targets, interactive collapse count badges, `+ Sibling`, reorder, and XMind markers (`🔥 ⭐ ✅ ⚠️ 💡 ① ② ③`).
